@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- 单一编译配置：只有 Release，且作为默认配置 -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Configurations>Release</Configurations>
+  </PropertyGroup>
+
+</Project>

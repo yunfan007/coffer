@@ -1,0 +1,459 @@
+using System.Buffers;
+using System.Security.Cryptography;
+using System.Text;
+using Coffer.Core.Abstractions;
+using Coffer.Core.Crypto;
+using Coffer.Core.Format;
+using Coffer.Core.IO;
+using Coffer.Core.Results;
+using Coffer.Core.Time;
+
+namespace Coffer.Core.Services;
+
+/// <summary>
+/// 保险箱核心：写入与读取 .cfr 文件。
+/// 约定：失败一律返回结构化结果；输出文件只在完整性校验通过后才出现在目标目录。
+/// </summary>
+public sealed class FileVault
+{
+    private readonly ILog _log;
+
+    public FileVault(ILog? log = null) => _log = log ?? NullLog.Instance;
+
+    public OperationResult Encrypt(
+        EncryptRequest request,
+        IProgress<ProgressReport>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return EncryptCore(request, progress, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Info("加密已取消");
+            return OperationResult.Fail(CofferError.Cancelled, "操作已取消，未生成任何文件。");
+        }
+        catch (CofferException ex)
+        {
+            _log.Warn($"加密失败：{ex.Message}");
+            return OperationResult.Fail(ex.Error, ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _log.Error("加密失败：没有访问权限", ex);
+            return OperationResult.Fail(CofferError.OutputNotWritable, "没有权限访问源文件或输出目录。");
+        }
+        catch (IOException ex)
+        {
+            _log.Error("加密失败：读写异常", ex);
+            return OperationResult.Fail(CofferError.IoFailure, "读写失败，文件可能被其它程序占用或磁盘异常。");
+        }
+        catch (CryptographicException ex)
+        {
+            _log.Error("加密失败：加密组件异常", ex);
+            return OperationResult.Fail(CofferError.InternalFailure, "加密组件异常，请重试或更换输出目录。");
+        }
+        catch (Exception ex)
+        {
+            _log.Error("加密失败：未预期异常", ex);
+            return OperationResult.Fail(CofferError.InternalFailure, "发生未预期的错误：" + ex.Message);
+        }
+    }
+
+    public OperationResult Decrypt(
+        DecryptRequest request,
+        TrustedTime now,
+        IProgress<ProgressReport>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return DecryptCore(request, now, progress, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Info("解密已取消");
+            return OperationResult.Fail(CofferError.Cancelled, "操作已取消，未生成任何文件。");
+        }
+        catch (CofferException ex)
+        {
+            _log.Warn($"解密失败：{ex.Message}");
+            return OperationResult.Fail(ex.Error, ex.Message);
+        }
+        catch (CryptographicException ex)
+        {
+            _log.Error("解密失败：数据或密钥异常", ex);
+            return OperationResult.Fail(CofferError.Corrupted, "解密失败：数据损坏，或密码与文件不匹配。");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _log.Error("解密失败：没有访问权限", ex);
+            return OperationResult.Fail(CofferError.OutputNotWritable, "没有权限访问源文件或输出目录。");
+        }
+        catch (IOException ex)
+        {
+            _log.Error("解密失败：读写异常", ex);
+            return OperationResult.Fail(CofferError.IoFailure, "读写失败，文件可能被其它程序占用或磁盘异常。");
+        }
+        catch (Exception ex)
+        {
+            _log.Error("解密失败：未预期异常", ex);
+            return OperationResult.Fail(CofferError.InternalFailure, "发生未预期的错误：" + ex.Message);
+        }
+    }
+
+    private OperationResult EncryptCore(
+        EncryptRequest request,
+        IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Password))
+        {
+            throw new CofferException(CofferError.InvalidArgument, "密码不能为空。");
+        }
+
+        if (request.Password.Length > 1024)
+        {
+            throw new CofferException(CofferError.InvalidArgument, "密码过长（最多 1024 个字符）。");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.InputPath) || !File.Exists(request.InputPath))
+        {
+            throw new CofferException(CofferError.InputNotFound, "源文件不存在，可能已被移动或删除。");
+        }
+
+        var info = new FileInfo(request.InputPath);
+        if (info.Length > FormatLimits.MaxSupportedLength)
+        {
+            throw new CofferException(CofferError.InvalidArgument, "文件过大，超出当前版本支持的范围。");
+        }
+
+        OperationResult directoryCheck = PathGuard.EnsureWritableDirectory(request.OutputDirectory);
+        if (!directoryCheck.Succeeded)
+        {
+            return directoryCheck;
+        }
+
+        long expiresAtTicks = 0;
+        if (!request.NeverExpires)
+        {
+            DateTime expiresAt = request.ExpiresAt;
+            if (expiresAt.Kind == DateTimeKind.Unspecified)
+            {
+                expiresAt = DateTime.SpecifyKind(expiresAt, DateTimeKind.Local);
+            }
+
+            if (expiresAt <= DateTime.Now)
+            {
+                throw new CofferException(CofferError.InvalidArgument, "许可时间必须晚于当前时间。");
+            }
+
+            expiresAtTicks = expiresAt.ToUniversalTime().Ticks;
+        }
+
+        string originalName = Path.GetFileName(request.InputPath);
+        if (Encoding.UTF8.GetByteCount(originalName) > FormatLimits.MaxNameBytes)
+        {
+            throw new CofferException(CofferError.InvalidArgument, "文件名过长，无法写入文件头。");
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(originalName);
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            stem = "加密文件";
+        }
+
+        string? finalPath = PathGuard.ResolveOutputPath(
+            request.OutputDirectory,
+            stem + FormatLimits.Extension,
+            request.Collision,
+            out string? conflict);
+        if (finalPath is null)
+        {
+            throw new CofferException(CofferError.Conflict, conflict ?? "输出目录中已存在同名文件。");
+        }
+
+        OperationResult spaceCheck = DiskSpace.EnsureFreeSpace(request.OutputDirectory, info.Length + 64 * 1024);
+        if (!spaceCheck.Succeeded)
+        {
+            return spaceCheck;
+        }
+
+        using var input = new FileStream(
+            request.InputPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            64 * 1024,
+            FileOptions.SequentialScan);
+
+        using var writer = new AtomicFileWriter(finalPath);
+        var reporter = new ProgressReporter(progress);
+        reporter.Report(ProgressPhase.Preparing, 0, info.Length, force: true);
+
+        WritePackage(input, writer.Stream, originalName, info.Length, request.Password, request.NeverExpires, expiresAtTicks, reporter, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        reporter.Report(ProgressPhase.Finalizing, info.Length, info.Length, force: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        writer.Commit();
+
+        _log.Info($"加密完成：{originalName} → {Path.GetFileName(finalPath)}（{DiskSpace.FormatSize(info.Length)}）");
+        return OperationResult.Ok($"已加密为 {Path.GetFileName(finalPath)}", finalPath, info.Length);
+    }
+
+    private OperationResult DecryptCore(
+        DecryptRequest request,
+        TrustedTime now,
+        IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Password))
+        {
+            throw new CofferException(CofferError.InvalidArgument, "请输入解密密码。");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.InputPath) || !File.Exists(request.InputPath))
+        {
+            throw new CofferException(CofferError.InputNotFound, "找不到要解密的文件。");
+        }
+
+        OperationResult directoryCheck = PathGuard.EnsureWritableDirectory(request.OutputDirectory);
+        if (!directoryCheck.Succeeded)
+        {
+            return directoryCheck;
+        }
+
+        using var input = new FileStream(
+            request.InputPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            64 * 1024,
+            FileOptions.SequentialScan);
+
+        HeaderReadResult headerResult = HeaderReader.Read(input);
+        if (!headerResult.Ok)
+        {
+            throw new CofferException(headerResult.Error, headerResult.Message ?? "无法解析文件头。");
+        }
+
+        FormatHeader header = headerResult.Header!;
+
+        (byte[] encryptionKey, byte[] macKey) = KeyMaterial.Derive(request.Password, header.Salt, header.Iterations);
+        byte[] keyCheck = KeyMaterial.ComputeKeyCheck(macKey, header.Salt, header.Iv);
+        if (!CryptographicOperations.FixedTimeEquals(keyCheck, header.KeyCheck))
+        {
+            throw new CofferException(CofferError.WrongPassword, "密码不正确。");
+        }
+
+        long cipherLength = (header.PlainLength / 16 + 1) * 16;
+        long expectedLength = headerResult.TotalLength + cipherLength + 32;
+        if (input.Length != expectedLength)
+        {
+            throw new CofferException(CofferError.Corrupted, "文件大小与文件头记录不一致，文件可能已被截断或修改。");
+        }
+
+        string finalPath = BuildOutputPath(
+            request.OutputDirectory,
+            PathGuard.SanitizeFileName(header.FileName),
+            request.InputPath,
+            request.Collision);
+
+        OperationResult spaceCheck = DiskSpace.EnsureFreeSpace(request.OutputDirectory, header.PlainLength);
+        if (!spaceCheck.Succeeded)
+        {
+            return spaceCheck;
+        }
+
+        using var writer = new AtomicFileWriter(finalPath);
+        using var aes = Aes.Create();
+        aes.Key = encryptionKey;
+        aes.IV = header.Iv;
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, macKey);
+        hmac.AppendData(headerResult.Raw);
+
+        input.Position = headerResult.TotalLength;
+
+        using var limited = new LimitedReadStream(input, cipherLength, leaveOpen: true);
+        using var tee = new HmacReadStream(limited, hmac);
+        using var crypto = new CryptoStream(tee, aes.CreateDecryptor(), CryptoStreamMode.Read, leaveOpen: true);
+
+        var reporter = new ProgressReporter(progress);
+        reporter.Report(ProgressPhase.Processing, 0, header.PlainLength, force: true);
+
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
+        try
+        {
+            long remaining = header.PlainLength;
+            long done = 0;
+            while (remaining > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                int want = (int)Math.Min(FormatLimits.BufferSize, remaining);
+                int read = crypto.Read(buffer, 0, want);
+                if (read <= 0)
+                {
+                    throw new CofferException(CofferError.Corrupted, "数据不完整，文件已损坏。");
+                }
+
+                writer.Stream.Write(buffer, 0, read);
+                done += read;
+                remaining -= read;
+                reporter.Report(ProgressPhase.Processing, done, header.PlainLength);
+            }
+
+            reporter.Report(ProgressPhase.Verifying, header.PlainLength, header.PlainLength, force: true);
+
+            if (!StreamUtil.DrainToEnd(crypto))
+            {
+                throw new CofferException(CofferError.Corrupted, "读取尾部数据失败，文件已损坏。");
+            }
+
+            var expectedTag = new byte[32];
+            if (!StreamUtil.TryReadExactly(input, expectedTag))
+            {
+                throw new CofferException(CofferError.Corrupted, "完整性校验值缺失，文件已被截断。");
+            }
+
+            byte[] actualTag = hmac.GetHashAndReset();
+            if (!CryptographicOperations.FixedTimeEquals(expectedTag, actualTag))
+            {
+                throw new CofferException(CofferError.Corrupted, "完整性校验失败：文件已被篡改或损坏。");
+            }
+
+            // 密码和完整性都过了才看许可时间：密码错的人不该从提示里看出文件是否过期
+            EnsureNotExpired(header, now);
+
+            writer.Commit();
+
+            _log.Info($"解密完成：{Path.GetFileName(request.InputPath)} → {Path.GetFileName(finalPath)}");
+            return OperationResult.Ok($"已解密为 {Path.GetFileName(finalPath)}", finalPath, header.PlainLength);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static void WritePackage(
+        Stream input,
+        Stream output,
+        string fileName,
+        long length,
+        string password,
+        bool neverExpires,
+        long expiresAtUtcTicks,
+        ProgressReporter reporter,
+        CancellationToken cancellationToken)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        byte[] iv = RandomNumberGenerator.GetBytes(16);
+        (byte[] encryptionKey, byte[] macKey) = KeyMaterial.Derive(password, salt, KeyMaterial.DefaultIterations);
+
+        var header = new FormatHeader
+        {
+            PlainLength = length,
+            NeverExpires = neverExpires,
+            ExpiresAtUtcTicks = expiresAtUtcTicks,
+            Salt = salt,
+            Iterations = KeyMaterial.DefaultIterations,
+            Iv = iv,
+            KeyCheck = KeyMaterial.ComputeKeyCheck(macKey, salt, iv),
+            FileName = fileName,
+        };
+
+        byte[] headerBytes = header.Serialize();
+        output.Write(headerBytes, 0, headerBytes.Length);
+
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, macKey);
+        hmac.AppendData(headerBytes);
+
+        using var aes = Aes.Create();
+        aes.Key = encryptionKey;
+        aes.IV = iv;
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+
+        using (var tee = new HmacTeeStream(output, hmac))
+        using (var crypto = new CryptoStream(tee, aes.CreateEncryptor(), CryptoStreamMode.Write, leaveOpen: true))
+        {
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
+            try
+            {
+                long done = 0;
+                int read;
+                while ((read = input.Read(buffer, 0, FormatLimits.BufferSize)) > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    crypto.Write(buffer, 0, read);
+                    done += read;
+                    reporter.Report(ProgressPhase.Processing, done, length);
+                }
+
+                crypto.FlushFinalBlock();
+
+                if (done != length)
+                {
+                    throw new CofferException(CofferError.InvalidArgument, "源文件在加密过程中被修改，已中止。");
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        byte[] tag = hmac.GetHashAndReset();
+        output.Write(tag, 0, tag.Length);
+    }
+
+    private void EnsureNotExpired(FormatHeader header, TrustedTime now)
+    {
+        if (header.NeverExpires)
+        {
+            return;
+        }
+
+        DateTime expiry = new(header.ExpiresAtUtcTicks, DateTimeKind.Utc);
+        if (expiry < now.LocalNow.ToUniversalTime())
+        {
+            throw new CofferException(CofferError.Expired, $"文件已过期（许可至 {expiry.ToLocalTime():yyyy-MM-dd HH:mm}），无法解密。");
+        }
+
+        if (!now.IsSynchronized)
+        {
+            _log.Warn($"许可时间使用{now.Source}校验，网络时间不可用，校验结果可能受本机时钟影响。");
+        }
+    }
+
+    private static string BuildOutputPath(
+        string directory,
+        string fileName,
+        string inputPath,
+        CollisionPolicy policy)
+    {
+        string? path = PathGuard.ResolveOutputPath(directory, fileName, policy, out string? error);
+        if (path is null)
+        {
+            throw new CofferException(CofferError.Conflict, error ?? "输出文件已存在。");
+        }
+
+        if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(inputPath), StringComparison.OrdinalIgnoreCase))
+        {
+            path = PathGuard.ResolveOutputPath(directory, fileName, CollisionPolicy.Rename, out error);
+            if (path is null ||
+                string.Equals(Path.GetFullPath(path), Path.GetFullPath(inputPath), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new CofferException(CofferError.Conflict, "输出路径与源文件相同，请更换输出目录或文件名。");
+            }
+        }
+
+        return path;
+    }
+}

@@ -1,0 +1,24 @@
+# 生成物
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# 发布产物
+artifacts/
+
+# 其它
+*.cfr
+*.cfrpart
+
+# 视频工程
+docs/video/

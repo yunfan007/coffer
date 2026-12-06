@@ -1,0 +1,865 @@
+using System.Diagnostics;
+using System.Reflection;
+using Coffer.Core.IO;
+using Coffer.Core.Results;
+using Coffer.Core.Services;
+using Coffer.Core.Time;
+using Coffer.Infrastructure;
+using Coffer.Jobs;
+
+namespace Coffer;
+
+/// <summary>
+/// 主窗口：左边一列页签，四页共用一套任务队列。
+/// 控件都在 MainForm.Designer.cs 里摆好、事件也在那儿接好，这里只放点下去之后要干的事。
+/// </summary>
+public partial class MainForm : Form
+{
+    private readonly AppHost? _host;
+    private BatchRunner _encBatch = null!;
+    private BatchRunner _decBatch = null!;
+    private BatchRunner _arcBatch = null!;
+    private Icon? _smallIcon;
+
+    public MainForm()
+        : this(null)
+    {
+    }
+
+    public MainForm(AppHost? host)
+    {
+        InitializeComponent();
+
+        Icon = LoadWindowIcon();
+
+        if (host is null)
+        {
+            // 设计器只是 new 一个窗体看看样子，运行期的东西一样都不碰
+            return;
+        }
+
+        _host = host;
+
+        _encBatch = new BatchRunner(host, "加密", _encBanner, _encProgress, _encPrimary, _encCancel, _encClear, SetEncryptInputsEnabled, OnEncryptBatchFinished);
+        _decBatch = new BatchRunner(host, "解密", _decBanner, _decProgress, _decPrimary, _decCancel, _decClear, SetDecryptInputsEnabled, OnDecryptBatchFinished);
+        _arcBatch = new BatchRunner(host, "压缩", _arcBanner, _arcProgress, _arcPrimary, _arcCancel, _arcClear, SetArchiveInputsEnabled, OnArchiveBatchFinished);
+
+        _encExpiry.Value = DateTime.Now.AddDays(7);
+        _decOverwrite.Checked = host.Settings.OverwriteExisting;
+        _arcOverwrite.Checked = host.Settings.OverwriteExisting;
+        ApplyArchiveMode();
+        _abtIcon.Image = LoadAppIcon();
+
+        _statusTimer.Start();
+        ActiveControl = null;
+    }
+
+    public int TabCount => _tabMain.TabPages.Count;
+
+    /// <summary>供自检与截图脚本切换页签。</summary>
+    public void SelectPage(int index)
+    {
+        if (index >= 0 && index < _tabMain.TabPages.Count)
+        {
+            _tabMain.SelectedIndex = index;
+            ActiveControl = null;
+        }
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ActiveControl = null;
+        RefreshStatus();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+
+        // Icon 属性只会挑一个大图标；标题栏那 16px 得单独塞，不然是缩放出来的糊图
+        Icon? small = LoadIconAt(SystemInformation.SmallIconSize);
+        _smallIcon?.Dispose();
+        _smallIcon = small;
+        SendMessage(Handle, SetIconMessage, IconSmall, small.Handle);
+    }
+
+    private static Icon LoadWindowIcon() => LoadIconAt(SystemInformation.IconSize);
+
+    private static Icon LoadIconAt(Size size)
+    {
+        using Stream? stream = typeof(MainForm).Assembly.GetManifestResourceStream("Coffer.icon.ico");
+        return stream is null ? SystemIcons.Application : new Icon(stream, size);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private const int SetIconMessage = 0x0080;
+    private static readonly IntPtr IconSmall = IntPtr.Zero;
+
+    private void OnFormKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D4)
+        {
+            SelectPage(e.KeyCode - Keys.D1);
+            e.Handled = true;
+        }
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (_host is null)
+        {
+            return;
+        }
+
+        if (_host.Jobs.IsBusy || _host.Jobs.PendingCount > 0)
+        {
+            DialogResult answer = MessageBox.Show(
+                this,
+                "还有任务正在执行，退出会中断当前文件处理。\r\n确定要退出吗？",
+                "Coffer",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+
+            if (answer != DialogResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+
+        _statusTimer.Stop();
+        _host.SaveSettings();
+    }
+
+    // ── 页签与状态栏 ───────────────────────────────────────────────
+
+    /// <summary>把四个侧栏项的选中态对齐到当前页。</summary>
+    private void UpdateNav()
+    {
+        int index = _tabMain.SelectedIndex;
+        _navEncrypt.Selected = index == 0;
+        _navDecrypt.Selected = index == 1;
+        _navArchive.Selected = index == 2;
+        _navAbout.Selected = index == 3;
+    }
+
+    private void OnNavEncryptClick(object? sender, EventArgs e) => SelectPage(0);
+
+    private void OnNavDecryptClick(object? sender, EventArgs e) => SelectPage(1);
+
+    private void OnNavArchiveClick(object? sender, EventArgs e) => SelectPage(2);
+
+    private void OnNavAboutClick(object? sender, EventArgs e) => SelectPage(3);
+
+    private void OnPageChanged(object? sender, EventArgs e) => UpdateNav();
+
+    private void OnStatusBarPaint(object? sender, PaintEventArgs e)
+    {
+        using var pen = new Pen(Theme.Border);
+        e.Graphics.DrawLine(pen, 0, 0, _statusBar.Width, 0);
+    }
+
+    private void OnStatusTimerTick(object? sender, EventArgs e) => RefreshStatus();
+
+    private void RefreshStatus()
+    {
+        if (_host is null)
+        {
+            return;
+        }
+
+        int pending = _host.Jobs.PendingCount;
+        bool busy = _host.Jobs.IsBusy || pending > 0;
+
+        _statusLeft.Text = busy
+            ? "正在处理，请勿关闭程序"
+            : "就绪";
+
+        _statusRight.Text = busy
+            ? $"队列：运行 {(_host.Jobs.IsBusy ? 1 : 0)} · 等待 {pending}"
+            : "队列空闲 · Coffer 1.1.0";
+    }
+
+    // ── 加密页 ───────────────────────────────────────────────────
+
+    private void OnEncryptClick(object? sender, EventArgs e)
+    {
+        if (_encBatch.Busy || !TryBuildEncryptRequests(out List<JobRequest> requests, out string outputDirectory))
+        {
+            return;
+        }
+
+        _host!.Settings.LastEncryptOutput = outputDirectory;
+        _host.Settings.NeverExpires = _encNeverExpires.Checked;
+        _host.SaveSettings();
+
+        // 密码不驻留在界面控件里，入队后立即清空
+        ClearPasswordFields();
+
+        _encBatch.Start(requests, outputDirectory);
+    }
+
+    private void OnEncryptCancelClick(object? sender, EventArgs e) => _encBatch.CancelAll();
+
+    private void OnEncryptClearClick(object? sender, EventArgs e)
+    {
+        _encFiles.Clear();
+        _encOutput.Clear();
+        ClearPasswordFields();
+        _encNeverExpires.Checked = false;
+        _encExpiry.Value = DateTime.Now.AddDays(7);
+        _encFiles.SetError(false);
+        _encOutput.SetError(false);
+        _encPassword.IsError = false;
+        _encConfirm.IsError = false;
+        _encBatch.ClearBanner();
+    }
+
+    private void OnEncryptFilesChanged(object? sender, EventArgs e) => FillEncryptOutput();
+
+    private void OnEncryptShowPasswordChanged(object? sender, EventArgs e) => SyncEncryptPasswordMask();
+
+    private void OnEncryptNeverExpiresChanged(object? sender, EventArgs e)
+        => _encExpiry.Enabled = !_encNeverExpires.Checked;
+
+    private void OnEncryptBatchFinished() => ClearPasswordFields();
+
+    private void ClearPasswordFields()
+    {
+        _encPassword.Text = string.Empty;
+        _encConfirm.Text = string.Empty;
+        _encShowPassword.Checked = false;
+        _decPassword.Text = string.Empty;
+        _decShowPassword.Checked = false;
+    }
+
+    private void SetEncryptInputsEnabled(bool enabled)
+    {
+        _encFiles.Enabled = enabled;
+        _encOutput.Enabled = enabled;
+        _encPassword.Enabled = enabled;
+        _encConfirm.Enabled = enabled;
+        _encShowPassword.Enabled = enabled;
+        _encNeverExpires.Enabled = enabled;
+        _encExpiry.Enabled = enabled && !_encNeverExpires.Checked;
+    }
+
+    private void SyncEncryptPasswordMask()
+    {
+        _encPassword.UseSystemPasswordChar = !_encShowPassword.Checked;
+        _encConfirm.UseSystemPasswordChar = !_encShowPassword.Checked;
+    }
+
+    private void FillEncryptOutput()
+    {
+        if (!_encFiles.HasSelection || _encOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(_encFiles.Paths[0]);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _encOutput.SetPaths(new[] { directory });
+        }
+    }
+
+    private bool TryBuildEncryptRequests(out List<JobRequest> requests, out string outputDirectory)
+    {
+        requests = new List<JobRequest>();
+        outputDirectory = _encOutput.PrimaryPath ?? string.Empty;
+
+        _encBatch.ClearBanner();
+        _encFiles.SetError(false);
+        _encOutput.SetError(false);
+        _encPassword.IsError = false;
+        _encConfirm.IsError = false;
+
+        if (!_encFiles.HasSelection)
+        {
+            _encFiles.SetError(true);
+            _encBatch.ShowError("请先选择要加密的文件，或直接把文件拖入输入框。");
+            _encFiles.FocusInput();
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            outputDirectory = Path.GetDirectoryName(_encFiles.Paths[0]) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+            {
+                _encOutput.SetError(true);
+                _encBatch.ShowError("请选择输出目录。");
+                return false;
+            }
+
+            _encOutput.SetPaths(new[] { outputDirectory });
+        }
+
+        string password = _encPassword.Text;
+        if (password.Length < 8)
+        {
+            _encPassword.IsError = true;
+            _encBatch.ShowError("密码至少 8 位，建议混合大小写、数字与符号。");
+            _encPassword.FocusInput();
+            return false;
+        }
+
+        if (!string.Equals(password, _encConfirm.Text, StringComparison.Ordinal))
+        {
+            _encConfirm.IsError = true;
+            _encBatch.ShowError("两次输入的密码不一致。");
+            _encConfirm.FocusInput();
+            return false;
+        }
+
+        DateTime expiry = _encNeverExpires.Checked ? DateTime.MaxValue : _encExpiry.Value;
+        if (!_encNeverExpires.Checked && expiry <= DateTime.Now.AddMinutes(1))
+        {
+            _encBatch.ShowError("许可时间必须晚于当前时间，或勾选「永不过期」。");
+            return false;
+        }
+
+        foreach (string path in _encFiles.Paths)
+        {
+            requests.Add(new EncryptJob(new EncryptRequest(path, outputDirectory, password, expiry, _encNeverExpires.Checked)));
+        }
+
+        return true;
+    }
+
+    // ── 解密页 ───────────────────────────────────────────────────
+
+    private void OnDecryptClick(object? sender, EventArgs e)
+    {
+        if (_decBatch.Busy || !TryBuildDecryptRequests(out List<JobRequest> requests, out string outputDirectory))
+        {
+            return;
+        }
+
+        _host!.Settings.LastDecryptOutput = outputDirectory;
+        _host.Settings.OverwriteExisting = _decOverwrite.Checked;
+        _host.SaveSettings();
+
+        _decPassword.Text = string.Empty;
+        _decShowPassword.Checked = false;
+
+        _decBatch.Start(requests, outputDirectory);
+    }
+
+    private void OnDecryptCancelClick(object? sender, EventArgs e) => _decBatch.CancelAll();
+
+    private void OnDecryptClearClick(object? sender, EventArgs e)
+    {
+        _decFiles.Clear();
+        _decOutput.Clear();
+        _decPassword.Text = string.Empty;
+        _decShowPassword.Checked = false;
+        _decFiles.SetError(false);
+        _decOutput.SetError(false);
+        _decPassword.IsError = false;
+        _decBatch.ClearBanner();
+    }
+
+    private void OnDecryptFilesChanged(object? sender, EventArgs e) => FillDecryptOutput();
+
+    private void OnDecryptShowPasswordChanged(object? sender, EventArgs e)
+        => _decPassword.UseSystemPasswordChar = !_decShowPassword.Checked;
+
+    private void OnDecryptBatchFinished()
+    {
+        _decPassword.Text = string.Empty;
+        _decShowPassword.Checked = false;
+    }
+
+    private void SetDecryptInputsEnabled(bool enabled)
+    {
+        _decFiles.Enabled = enabled;
+        _decOutput.Enabled = enabled;
+        _decPassword.Enabled = enabled;
+        _decShowPassword.Enabled = enabled;
+        _decOverwrite.Enabled = enabled;
+    }
+
+    private void FillDecryptOutput()
+    {
+        if (!_decFiles.HasSelection || _decOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(_decFiles.Paths[0]);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _decOutput.SetPaths(new[] { directory });
+        }
+    }
+
+    private bool TryBuildDecryptRequests(out List<JobRequest> requests, out string outputDirectory)
+    {
+        requests = new List<JobRequest>();
+        outputDirectory = _decOutput.PrimaryPath ?? string.Empty;
+
+        _decBatch.ClearBanner();
+        _decFiles.SetError(false);
+        _decOutput.SetError(false);
+        _decPassword.IsError = false;
+
+        if (!_decFiles.HasSelection)
+        {
+            _decFiles.SetError(true);
+            _decBatch.ShowError("请先选择要解密的 .cfr 文件。");
+            _decFiles.FocusInput();
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            outputDirectory = Path.GetDirectoryName(_decFiles.Paths[0]) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+            {
+                _decOutput.SetError(true);
+                _decBatch.ShowError("请选择输出目录。");
+                return false;
+            }
+
+            _decOutput.SetPaths(new[] { outputDirectory });
+        }
+
+        string password = _decPassword.Text;
+        if (password.Length == 0)
+        {
+            _decPassword.IsError = true;
+            _decBatch.ShowError("请输入解密密码。");
+            _decPassword.FocusInput();
+            return false;
+        }
+
+        CollisionPolicy policy = _decOverwrite.Checked ? CollisionPolicy.Overwrite : CollisionPolicy.Rename;
+        foreach (string path in _decFiles.Paths)
+        {
+            requests.Add(new DecryptJob(new DecryptRequest(path, outputDirectory, password, policy)));
+        }
+
+        return true;
+    }
+
+    // ── 打包解包页 ───────────────────────────────────────────────
+
+    private void OnArchiveClick(object? sender, EventArgs e)
+    {
+        if (_arcBatch.Busy)
+        {
+            return;
+        }
+
+        if (_arcCompressOption.Checked)
+        {
+            StartCompress();
+        }
+        else
+        {
+            StartDecompress();
+        }
+    }
+
+    private void OnArchiveCancelClick(object? sender, EventArgs e) => _arcBatch.CancelAll();
+
+    private void OnArchiveModeChanged(object? sender, EventArgs e) => ApplyArchiveMode();
+
+    private void OnArchiveClearClick(object? sender, EventArgs e)
+    {
+        _arcSourceFolder.Clear();
+        _arcCompressOutput.Clear();
+        _arcArchiveFile.Clear();
+        _arcDecompressOutput.Clear();
+        _arcSourceFolder.SetError(false);
+        _arcCompressOutput.SetError(false);
+        _arcArchiveFile.SetError(false);
+        _arcDecompressOutput.SetError(false);
+        _arcBatch.ClearBanner();
+    }
+
+    private void OnArchiveSourceChanged(object? sender, EventArgs e) => FillArchiveOutputFromSource();
+
+    private void OnArchiveFileChanged(object? sender, EventArgs e) => FillArchiveOutputFromArchive();
+
+    private void OnArchiveBatchFinished()
+    {
+    }
+
+    private void SetArchiveInputsEnabled(bool enabled)
+    {
+        _arcCompressOption.Enabled = enabled;
+        _arcDecompressOption.Enabled = enabled;
+        _arcSourceFolder.Enabled = enabled;
+        _arcCompressOutput.Enabled = enabled;
+        _arcArchiveFile.Enabled = enabled;
+        _arcDecompressOutput.Enabled = enabled;
+        _arcOverwrite.Enabled = enabled;
+    }
+
+    private void ApplyArchiveMode()
+    {
+        bool compress = _arcCompressOption.Checked;
+        _arcCompressGroup.Visible = compress;
+        _arcDecompressGroup.Visible = !compress;
+        _arcPrimary.Text = compress ? "开始压缩" : "开始解压";
+        _arcBanner.Clear();
+    }
+
+    private void StartCompress()
+    {
+        _arcBatch.ClearBanner();
+        _arcSourceFolder.SetError(false);
+        _arcCompressOutput.SetError(false);
+
+        if (!_arcSourceFolder.HasSelection)
+        {
+            _arcSourceFolder.SetError(true);
+            _arcBatch.ShowError("请选择要压缩的文件夹。");
+            return;
+        }
+
+        string source = _arcSourceFolder.Paths[0];
+        string output = _arcCompressOutput.PrimaryPath ?? Directory.GetParent(source)?.FullName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            _arcCompressOutput.SetError(true);
+            _arcBatch.ShowError("请选择输出目录。");
+            return;
+        }
+
+        if (IsInside(output, source))
+        {
+            _arcCompressOutput.SetError(true);
+            _arcBatch.ShowError("输出目录不能位于待压缩文件夹内部，否则会把自己打进去。");
+            return;
+        }
+
+        _arcCompressOutput.SetPaths(new[] { output });
+
+        _host!.Settings.LastArchiveSource = source;
+        _host.Settings.LastArchiveOutput = output;
+        _host.SaveSettings();
+
+        _arcBatch.Start(new JobRequest[] { new CompressJob(new CompressRequest(source, output)) }, output);
+    }
+
+    private void StartDecompress()
+    {
+        _arcBatch.ClearBanner();
+        _arcArchiveFile.SetError(false);
+        _arcDecompressOutput.SetError(false);
+
+        if (!_arcArchiveFile.HasSelection)
+        {
+            _arcArchiveFile.SetError(true);
+            _arcBatch.ShowError("请选择要解压的 .zip 压缩包。");
+            return;
+        }
+
+        string archive = _arcArchiveFile.Paths[0];
+        string output = _arcDecompressOutput.PrimaryPath ?? Path.GetDirectoryName(archive) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            _arcDecompressOutput.SetError(true);
+            _arcBatch.ShowError("请选择输出目录。");
+            return;
+        }
+
+        _arcDecompressOutput.SetPaths(new[] { output });
+
+        _host!.Settings.LastArchiveOutput = output;
+        _host.Settings.OverwriteExisting = _arcOverwrite.Checked;
+        _host.SaveSettings();
+
+        CollisionPolicy policy = _arcOverwrite.Checked ? CollisionPolicy.Overwrite : CollisionPolicy.Rename;
+        _arcBatch.Start(new JobRequest[] { new DecompressJob(new DecompressRequest(archive, output, policy)) }, output);
+    }
+
+    private void FillArchiveOutputFromSource()
+    {
+        if (!_arcSourceFolder.HasSelection || _arcCompressOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? parent = Directory.GetParent(_arcSourceFolder.Paths[0])?.FullName;
+        if (!string.IsNullOrWhiteSpace(parent))
+        {
+            _arcCompressOutput.SetPaths(new[] { parent });
+        }
+    }
+
+    private void FillArchiveOutputFromArchive()
+    {
+        if (!_arcArchiveFile.HasSelection || _arcDecompressOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(_arcArchiveFile.Paths[0]);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _arcDecompressOutput.SetPaths(new[] { directory });
+        }
+    }
+
+    private static bool IsInside(string candidate, string root)
+    {
+        string fullCandidate = Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar);
+        string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+        return fullCandidate.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) ||
+               fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ── 关于页 ───────────────────────────────────────────────────
+
+    private static Image? LoadAppIcon()
+    {
+        try
+        {
+            using Icon icon = LoadIconAt(new Size(44, 44));
+            return icon.ToBitmap();
+        }
+        catch (Exception)
+        {
+            // 取不到图标时留空，不影响页面其余内容
+            return null;
+        }
+    }
+
+    private async void OnAboutClockClick(object? sender, EventArgs e) => await CheckClockAsync();
+
+    private async Task CheckClockAsync()
+    {
+        _abtClockButton.Enabled = false;
+        _abtClockStatus.Text = "正在查询 NTP…";
+
+        try
+        {
+            TrustedTime time = await _host!.Clock.GetTrustedTimeAsync(CancellationToken.None);
+            _abtClockStatus.Text = time.IsSynchronized
+                ? $"时间源：{time.Source} · {time.LocalNow:yyyy-MM-dd HH:mm:ss}"
+                : "时间源不可用，已回退本机时间";
+        }
+        catch (Exception)
+        {
+            _abtClockStatus.Text = "时间源不可用，已回退本机时间";
+        }
+        finally
+        {
+            _abtClockButton.Enabled = true;
+        }
+    }
+
+    private void OnAboutOpenClick(object? sender, EventArgs e) => OpenFolder(AppContext.BaseDirectory);
+
+    private static void OpenFolder(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // 打不开资源管理器时静默失败
+        }
+    }
+
+    // ── 批量处理 ─────────────────────────────────────────────────
+
+    /// <summary>
+    /// 一个页签的批量处理：把请求一个个丢进任务队列，汇总进度、结果和按钮状态。
+    /// 加密、解密、打包三页各持有一个，互不干扰。
+    /// </summary>
+    private sealed class BatchRunner
+    {
+        private readonly AppHost _host;
+        private readonly string _verb;
+        private readonly InlineBanner _banner;
+        private readonly ProgressStrip _progress;
+        private readonly FlatButton _primary;
+        private readonly FlatButton _cancel;
+        private readonly FlatButton _clear;
+        private readonly Action<bool> _setInputs;
+        private readonly Action _onFinished;
+        private readonly List<JobTicket> _tickets = new();
+
+        private int _finished;
+        private int _succeeded;
+        private int _failed;
+        private int _cancelled;
+        private int _total;
+        private string? _firstFailure;
+        private string? _outputDirectory;
+
+        public BatchRunner(
+            AppHost host,
+            string verb,
+            InlineBanner banner,
+            ProgressStrip progress,
+            FlatButton primary,
+            FlatButton cancel,
+            FlatButton clear,
+            Action<bool> setInputs,
+            Action onFinished)
+        {
+            _host = host;
+            _verb = verb;
+            _banner = banner;
+            _progress = progress;
+            _primary = primary;
+            _cancel = cancel;
+            _clear = clear;
+            _setInputs = setInputs;
+            _onFinished = onFinished;
+
+            _banner.ActionClicked += () => OpenFolder(_outputDirectory);
+        }
+
+        public bool Busy { get; private set; }
+
+        public void ShowError(string message) => _banner.Show(BannerKind.Danger, message);
+
+        public void ShowWarning(string message) => _banner.Show(BannerKind.Warning, message);
+
+        public void ShowSuccess(string message, string? actionText = null)
+            => _banner.Show(BannerKind.Success, message, actionText);
+
+        public void ClearBanner() => _banner.Clear();
+
+        /// <summary>把一批文件作为独立任务入队，按顺序串行执行。</summary>
+        public void Start(IReadOnlyList<JobRequest> requests, string outputDirectory)
+        {
+            if (requests.Count == 0)
+            {
+                return;
+            }
+
+            _tickets.Clear();
+            _finished = 0;
+            _succeeded = 0;
+            _failed = 0;
+            _cancelled = 0;
+            _firstFailure = null;
+            _total = requests.Count;
+            _outputDirectory = outputDirectory;
+
+            _banner.Clear();
+
+            SynchronizationContext ui = UiContext;
+            foreach (JobRequest request in requests)
+            {
+                JobTicket ticket = _host.Jobs.Enqueue(request, ui);
+                ticket.ProgressChanged += report => OnProgress(ticket, report);
+                ticket.Completed += OnCompleted;
+                _tickets.Add(ticket);
+            }
+
+            SetBusy(true);
+            _setInputs(false);
+            _progress.ShowProgress(new ProgressReport(ProgressPhase.Preparing, 0, 0), $"{_verb} 0/{_total}");
+        }
+
+        /// <summary>任务完成后要把事件送回界面线程；环境里的上下文不是 WinForms 的就自己造一个。</summary>
+        private static SynchronizationContext UiContext
+            => SynchronizationContext.Current is WindowsFormsSynchronizationContext current
+                ? current
+                : new WindowsFormsSynchronizationContext();
+
+        public void CancelAll()
+        {
+            foreach (JobTicket ticket in _tickets)
+            {
+                ticket.Cancel();
+            }
+
+            _cancel.Enabled = false;
+        }
+
+        private void SetBusy(bool busy)
+        {
+            Busy = busy;
+            _primary.Enabled = !busy;
+            _clear.Enabled = !busy;
+            _cancel.Enabled = busy;
+        }
+
+        private void OnProgress(JobTicket ticket, ProgressReport report)
+        {
+            string prefix = _total > 1
+                ? $"{_verb} {_finished + 1}/{_total} · {ticket.Request.DisplayName}"
+                : $"{_verb} · {ticket.Request.DisplayName}";
+            _progress.ShowProgress(report, prefix);
+        }
+
+        private void OnCompleted(JobTicket ticket)
+        {
+            OperationResult result = ticket.Result ?? OperationResult.Fail(CofferError.InternalFailure, "任务未返回结果。");
+            _finished++;
+
+            if (result.Succeeded)
+            {
+                _succeeded++;
+            }
+            else if (result.Error == CofferError.Cancelled)
+            {
+                _cancelled++;
+            }
+            else
+            {
+                _failed++;
+                _firstFailure ??= $"{ticket.Request.DisplayName}：{result.Message}";
+            }
+
+            if (_finished >= _total)
+            {
+                Finish();
+            }
+        }
+
+        private void Finish()
+        {
+
+            SetBusy(false);
+            _setInputs(true);
+            _progress.Reset();
+
+            if (_failed == 0 && _cancelled == 0)
+            {
+                string message = _total == 1
+                    ? $"完成：{_succeeded} 个文件处理成功。"
+                    : $"完成：{_succeeded} 个文件全部处理成功。";
+                ShowSuccess(message, _outputDirectory is null ? null : "打开输出目录");
+                _onFinished();
+                return;
+            }
+
+            if (_failed == 0)
+            {
+                ShowWarning($"已取消：{_cancelled} 个文件未处理，{_succeeded} 个已完成。");
+                _onFinished();
+                return;
+            }
+
+            string reason = _firstFailure is null ? string.Empty : $" 首个失败：{_firstFailure}";
+            _banner.Show(
+                BannerKind.Warning,
+                $"完成：{_succeeded} 个成功，{_failed} 个失败。{reason}",
+                _outputDirectory is null ? null : "打开输出目录");
+
+            _onFinished();
+        }
+    }
+}
