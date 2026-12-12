@@ -37,8 +37,8 @@ public sealed class FlatButton : Control
 
     public override Size GetPreferredSize(Size proposedSize)
     {
-        int width = TextRenderer.MeasureText(Text, Font).Width + 28;
-        return new Size(Math.Max(width, 76), Theme.ButtonHeight);
+        int width = TextRenderer.MeasureText(Text, Font).Width + Theme.S(28);
+        return new Size(Math.Max(width, Theme.S(76)), Theme.ButtonHeight);
     }
 
     protected override bool IsInputKey(Keys keyData)
@@ -72,7 +72,11 @@ public sealed class FlatButton : Control
 
         if (Focused && Enabled)
         {
-            ControlPaint.DrawFocusRectangle(graphics, new Rectangle(3, 3, Width - 7, Height - 7), foreground, background);
+            ControlPaint.DrawFocusRectangle(
+                graphics,
+                new Rectangle(Theme.S(3), Theme.S(3), Width - Theme.S(7), Height - Theme.S(7)),
+                foreground,
+                background);
         }
     }
 

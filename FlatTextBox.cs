@@ -19,7 +19,7 @@ public sealed class FlatTextBox : Panel
 
         Height = Theme.ControlHeight;
         BackColor = Theme.Surface;
-        Padding = new Padding(8, 6, 8, 6);
+        Padding = new Padding(Theme.S(8), Theme.S(6), Theme.S(8), Theme.S(6));
         Margin = new Padding(0);
 
         _input = new TextBox

@@ -1270,7 +1270,7 @@ partial class MainForm
         //
         // MainForm
         //
-        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
+        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;    // 缩放由 UiScale 统一算，见 UiScale.cs
         this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
         // 尺寸固定：只保留默认形态，不给拖边框改大小，也不给最大化
         this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;

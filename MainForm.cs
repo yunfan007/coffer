@@ -20,6 +20,11 @@ public partial class MainForm : Form
     private BatchRunner _decBatch = null!;
     private BatchRunner _arcBatch = null!;
     private Icon? _smallIcon;
+    private UiScale? _uiScale;
+
+    /// <summary>界面里显示的版本号取自程序集，免得升级后状态栏还写着旧版本。</summary>
+    private static readonly string VersionText =
+        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.1.0";
 
     public MainForm()
         : this(null)
@@ -47,11 +52,35 @@ public partial class MainForm : Form
         _encExpiry.Value = DateTime.Now.AddDays(7);
         _decOverwrite.Checked = host.Settings.OverwriteExisting;
         _arcOverwrite.Checked = host.Settings.OverwriteExisting;
+        RestoreSettings(host);
         ApplyArchiveMode();
         _abtIcon.Image = LoadAppIcon();
 
         _statusTimer.Start();
         ActiveControl = null;
+    }
+
+    /// <summary>把上次的设置接回来：以前只写不读，等于白存。</summary>
+    private void RestoreSettings(AppHost host)
+    {
+        _encNeverExpires.Checked = host.Settings.NeverExpires;
+
+        RestoreDirectory(host.Settings.LastEncryptOutput, _encOutput);
+        RestoreDirectory(host.Settings.LastDecryptOutput, _decOutput);
+
+        string? lastSource = host.Settings.LastArchiveSource;
+        if (!string.IsNullOrWhiteSpace(lastSource) && Directory.Exists(lastSource))
+        {
+            _arcSourceFolder.SetPaths(new[] { lastSource });
+        }
+    }
+
+    private static void RestoreDirectory(string? path, PathPicker picker)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+        {
+            picker.SetPaths(new[] { path });
+        }
     }
 
     public int TabCount => _tabMain.TabPages.Count;
@@ -71,6 +100,23 @@ public partial class MainForm : Form
         base.OnShown(e);
         ActiveControl = null;
         RefreshStatus();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+
+        // 设计器里是 96 DPI 的绝对坐标，这里按屏幕与系统缩放统一乘一个倍率
+        _uiScale = new UiScale(this);
+        _uiScale.Refresh();
+        CenterToScreen();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        _uiScale?.Refresh();
+        CenterToScreen();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -175,13 +221,21 @@ public partial class MainForm : Form
         int pending = _host.Jobs.PendingCount;
         bool busy = _host.Jobs.IsBusy || pending > 0;
 
-        _statusLeft.Text = busy
-            ? "正在处理，请勿关闭程序"
-            : "就绪";
-
-        _statusRight.Text = busy
+        string left = busy ? "正在处理，请勿关闭程序" : "就绪";
+        string right = busy
             ? $"队列：运行 {(_host.Jobs.IsBusy ? 1 : 0)} · 等待 {pending}"
-            : "队列空闲 · Coffer 1.1.0";
+            : $"队列空闲 · Coffer {VersionText}";
+
+        // 定时器每 400ms 敲一次，内容没变就别再排版重绘
+        if (_statusLeft.Text != left)
+        {
+            _statusLeft.Text = left;
+        }
+
+        if (_statusRight.Text != right)
+        {
+            _statusRight.Text = right;
+        }
     }
 
     // ── 加密页 ───────────────────────────────────────────────────
@@ -230,11 +284,10 @@ public partial class MainForm : Form
 
     private void ClearPasswordFields()
     {
+        // 只清加密页自己的两个框：加密跑完不该顺手把解密页里用户输入的密码抹掉
         _encPassword.Text = string.Empty;
         _encConfirm.Text = string.Empty;
         _encShowPassword.Checked = false;
-        _decPassword.Text = string.Empty;
-        _decShowPassword.Checked = false;
     }
 
     private void SetEncryptInputsEnabled(bool enabled)
@@ -624,7 +677,8 @@ public partial class MainForm : Form
     {
         try
         {
-            using Icon icon = LoadIconAt(new Size(44, 44));
+            // 图标按大尺寸取一份，缩放由 PictureBox 的 Zoom 负责，免得小图放大发糊
+            using Icon icon = LoadIconAt(new Size(128, 128));
             return icon.ToBitmap();
         }
         catch (Exception)

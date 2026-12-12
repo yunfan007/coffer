@@ -3,12 +3,45 @@ namespace Coffer;
 /// <summary>
 /// 设计令牌：颜色直接取系统色，间距取 8 的倍数，控件 28px 高、直角描边。
 /// 桌面程序跟着系统配色走，不另造一套网页色板。
+/// 这里的像素值都是 96 DPI 下的设计值，实际尺寸统一乘 <see cref="Scale"/>。
 /// </summary>
 internal static class Theme
 {
-    public const int ControlHeight = 28;
-    public const int ButtonHeight = 28;
-    public const int PagePadding = 16;
+    private static float _scale = 1f;
+    private static float _fontScale = 1f;
+    private static Font? _body;
+    private static Font? _bodySmall;
+
+    /// <summary>几何倍率：设计像素 → 设备像素。</summary>
+    public static float Scale => _scale;
+
+    /// <summary>字号倍率：设计字号 → 实际字号（已把 DPI 折算进去）。</summary>
+    public static float FontScale => _fontScale;
+
+    /// <summary>按当前倍率换算一个设计像素值。</summary>
+    public static int S(int designPixels) => Math.Max(1, (int)Math.Round(designPixels * _scale));
+
+    /// <summary>按当前倍率换算一个设计像素值，允许得 0（描边、内缩这类）。</summary>
+    public static int S0(int designPixels) => (int)Math.Round(designPixels * _scale);
+
+    public static float SF(float designPixels) => designPixels * _scale;
+
+    /// <summary>由界面缩放层调用：几何倍率与字号倍率一起换。</summary>
+    public static void SetScale(float geometryScale, float fontScale)
+    {
+        _scale = geometryScale > 0 ? geometryScale : 1f;
+        _fontScale = fontScale > 0 ? fontScale : _scale;
+        _body?.Dispose();
+        _body = null;
+        _bodySmall?.Dispose();
+        _bodySmall = null;
+    }
+
+    public static int ControlHeight => S(28);
+
+    public static int ButtonHeight => S(28);
+
+    public static int PagePadding => S(16);
 
     // 画布与表面
     public static readonly Color Canvas = SystemColors.Control;
@@ -34,8 +67,12 @@ internal static class Theme
 
     public static readonly Color DisabledText = SystemColors.GrayText;
 
-    public static readonly Font Body = new("Microsoft YaHei UI", 9F);
-    public static readonly Font BodySmall = new("Microsoft YaHei UI", 8.25F);
+    public const float BodySize = 9F;
+    public const float BodySmallSize = 8.25F;
+
+    public static Font Body => _body ??= new Font("Microsoft YaHei UI", BodySize * _fontScale);
+
+    public static Font BodySmall => _bodySmall ??= new Font("Microsoft YaHei UI", BodySmallSize * _fontScale);
 
     /// <summary>把字节数格式化为界面可读文本。</summary>
     public static string FormatSize(long bytes)

@@ -27,8 +27,8 @@ public sealed class InlineBanner : Control
             ControlStyles.ResizeRedraw,
             true);
 
-        Height = 36;
-        Margin = new Padding(0, 0, 0, 8);
+        Height = Theme.S(36);
+        Margin = new Padding(0, 0, 0, Theme.S(8));
         BackColor = Theme.Canvas;
     }
 
@@ -90,15 +90,19 @@ public sealed class InlineBanner : Control
         int actionWidth = 0;
         if (!string.IsNullOrEmpty(_actionText))
         {
-            actionWidth = TextRenderer.MeasureText(_actionText, Theme.Body).Width + 8;
-            _actionRect = new Rectangle(Width - actionWidth - 12, 0, actionWidth, Height);
+            actionWidth = TextRenderer.MeasureText(_actionText, Theme.Body).Width + Theme.S(8);
+            _actionRect = new Rectangle(Width - actionWidth - Theme.S(12), 0, actionWidth, Height);
         }
         else
         {
             _actionRect = Rectangle.Empty;
         }
 
-        var textRect = new Rectangle(12, 0, Width - 12 - (actionWidth > 0 ? actionWidth + 18 : 12), Height);
+        var textRect = new Rectangle(
+            Theme.S(12),
+            0,
+            Width - Theme.S(12) - (actionWidth > 0 ? actionWidth + Theme.S(18) : Theme.S(12)),
+            Height);
         TextRenderer.DrawText(
             graphics,
             _message,
@@ -120,7 +124,7 @@ public sealed class InlineBanner : Control
             if (_actionHover)
             {
                 int textWidth = TextRenderer.MeasureText(_actionText, Theme.Body).Width;
-                int underlineY = Height / 2 + 9;
+                int underlineY = Height / 2 + Theme.S(9);
                 using var pen = new Pen(accent);
                 graphics.DrawLine(pen, _actionRect.Right - textWidth, underlineY, _actionRect.Right, underlineY);
             }

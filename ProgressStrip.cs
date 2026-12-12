@@ -19,9 +19,9 @@ public sealed class ProgressStrip : Control
             ControlStyles.ResizeRedraw,
             true);
 
-        Height = 32;
+        Height = Theme.S(32);
         Visible = false;
-        Margin = new Padding(0, 0, 0, 8);
+        Margin = new Padding(0, 0, 0, Theme.S(8));
 
         _animation = new System.Windows.Forms.Timer { Interval = 40 };
         _animation.Tick += (_, _) =>
@@ -80,7 +80,11 @@ public sealed class ProgressStrip : Control
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.None;
 
-        var textRect = new Rectangle(0, 0, Width - 56, 18);
+        int trackTop = Theme.S(24);
+        int trackHeight = Theme.S(7);
+        int labelHeight = Theme.S(18);
+
+        var textRect = new Rectangle(0, 0, Width - Theme.S(56), labelHeight);
         TextRenderer.DrawText(
             graphics,
             StatusText,
@@ -94,11 +98,11 @@ public sealed class ProgressStrip : Control
             graphics,
             percentText,
             Theme.BodySmall,
-            new Rectangle(Width - 64, 0, 64, 18),
+            new Rectangle(Width - Theme.S(64), 0, Theme.S(64), labelHeight),
             Theme.Ink,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
-        var track = new Rectangle(0, 24, Width - 1, 7);
+        var track = new Rectangle(0, trackTop, Width - 1, trackHeight);
         using (var brush = new SolidBrush(Theme.Track))
         {
             graphics.FillRectangle(brush, track);
@@ -107,18 +111,18 @@ public sealed class ProgressStrip : Control
         Rectangle fill = Rectangle.Empty;
         if (Indeterminate)
         {
-            int chunkWidth = Math.Max(48, (int)(Width * 0.28f));
+            int chunkWidth = Math.Max(Theme.S(48), (int)(Width * 0.28f));
             int offset = (int)((Width + chunkWidth) * (_marquee / 120f)) - chunkWidth;
             int left = Math.Max(0, offset);
             int right = Math.Min(Width - 1, left + chunkWidth);
             if (right > left)
             {
-                fill = new Rectangle(left, 24, right - left, 7);
+                fill = new Rectangle(left, trackTop, right - left, trackHeight);
             }
         }
         else if (_percent > 0)
         {
-            fill = new Rectangle(0, 24, Math.Max(4, (int)((Width - 1) * (_percent / 100f))), 7);
+            fill = new Rectangle(0, trackTop, Math.Max(Theme.S(4), (int)((Width - 1) * (_percent / 100f))), trackHeight);
         }
 
         if (fill.Width > 0)
@@ -129,7 +133,7 @@ public sealed class ProgressStrip : Control
 
         using (var pen = new Pen(Theme.Border))
         {
-            graphics.DrawRectangle(pen, 0, 24, Width - 1, 7);
+            graphics.DrawRectangle(pen, 0, trackTop, Width - 1, trackHeight);
         }
     }
 
@@ -143,3 +147,4 @@ public sealed class ProgressStrip : Control
         base.Dispose(disposing);
     }
 }
+

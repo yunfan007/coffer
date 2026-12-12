@@ -18,7 +18,7 @@ public sealed class GroupPanel : Panel
 
         BackColor = Theme.Canvas;
         Margin = new Padding(0);
-        Padding = new Padding(16, 32, 16, 12);
+        Padding = new Padding(Theme.S(16), Theme.S(32), Theme.S(16), Theme.S(12));
         Size = new Size(1008, 200);
     }
 
@@ -43,10 +43,10 @@ public sealed class GroupPanel : Panel
         }
 
         // 标题骑在上边框上，留出缺口，和系统 GroupBox 一样
-        int titleWidth = TextRenderer.MeasureText(_title, Theme.Body).Width;
-        int gapLeft = 8;
-        int gapRight = _title.Length == 0 ? gapLeft : gapLeft + titleWidth + 6;
-        int top = 7;
+        int titleWidth = TextRenderer.MeasureText(_title, Font).Width;
+        int gapLeft = Theme.S(8);
+        int gapRight = _title.Length == 0 ? gapLeft : gapLeft + titleWidth + Theme.S(6);
+        int top = Theme.S(7);
 
         using (var pen = new Pen(Theme.Border))
         {
@@ -59,12 +59,12 @@ public sealed class GroupPanel : Panel
 
         if (_title.Length > 0)
         {
-            int textHeight = TextRenderer.MeasureText(_title, Theme.Body).Height;
+            int textHeight = TextRenderer.MeasureText(_title, Font).Height;
             TextRenderer.DrawText(
                 graphics,
                 _title,
-                Theme.Body,
-                new Rectangle(gapLeft + 3, 0, Math.Max(1, Width - gapLeft - 3), textHeight),
+                Font,
+                new Rectangle(gapLeft + Theme.S(3), 0, Math.Max(1, Width - gapLeft - Theme.S(3)), textHeight),
                 Theme.Ink,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }

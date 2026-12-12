@@ -43,7 +43,6 @@ public sealed class PathPicker : UserControl
         SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
         Height = Theme.ControlHeight;
         Margin = new Padding(0);
-
         _box.Dock = DockStyle.Fill;
         _box.ReadOnly = true;
         _box.PlaceholderText = "拖拽文件到此处，或点击右侧浏览";
@@ -52,7 +51,7 @@ public sealed class PathPicker : UserControl
         {
             Dock = DockStyle.Fill,
             Variant = ButtonVariant.Secondary,
-            Margin = new Padding(8, 0, 0, 0),
+            Margin = new Padding(Theme.S(8), 0, 0, 0),
         };
         _browse.Click += (_, _) => Browse();
 
@@ -65,7 +64,7 @@ public sealed class PathPicker : UserControl
             Padding = new Padding(0),
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72f));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.S(72)));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
         layout.Controls.Add(_box, 0, 0);
         layout.Controls.Add(_browse, 1, 0);
