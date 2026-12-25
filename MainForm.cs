@@ -5,6 +5,7 @@ using Coffer.Core.IO;
 using Coffer.Core.Results;
 using Coffer.Core.Services;
 using Coffer.Core.Time;
+using Coffer.Features;
 using Coffer.Infrastructure;
 using Coffer.Jobs;
 
@@ -361,6 +362,23 @@ namespace Coffer
                 return;
             }
 
+            string? sfxIcon = null;
+            if (_encSfx.Checked)
+            {
+                _encIcon.SetError(false);
+                if (_encIcon.HasSelection)
+                {
+                    sfxIcon = _encIcon.Paths[0];
+                    if (!IconPatcher.TryLoad(sfxIcon, out _, out string? iconError))
+                    {
+                        _encIcon.SetError(true);
+                        _encBatch.ShowError("图标文件无效：" + iconError);
+                        _encIcon.FocusInput();
+                        return;
+                    }
+                }
+            }
+
             _host!.Settings.LastEncryptOutput = outputDirectory;
             _host.Settings.NeverExpires = _encNeverExpires.Checked;
             _host.SaveSettings();
@@ -372,7 +390,7 @@ namespace Coffer
                 string outputExe = BuildSfxOutputPath(outputDirectory, _encFiles.Paths);
                 requests = new List<JobRequest>
                 {
-                    new SfxJob(_encFiles.Paths.ToArray(), outputExe, password, expiry, neverExpires),
+                    new SfxJob(_encFiles.Paths.ToArray(), outputExe, password, expiry, neverExpires, IconPath: sfxIcon),
                 };
                 _encBatch.SuccessMessage = "已完成：自包含加密包已生成，双击输入密码即可解包。";
             }
@@ -407,6 +425,10 @@ namespace Coffer
             _encPassword.IsError = false;
             _encConfirm.IsError = false;
             _encSfx.Checked = false;
+            _encIconLabel.Enabled = false;
+            _encIcon.Enabled = false;
+            _encIcon.Clear();
+            _encIcon.SetError(false);
             _encBatch.ClearBanner();
         }
 
@@ -419,8 +441,21 @@ namespace Coffer
 
         private void OnEncryptSfxChanged(object? sender, EventArgs e)
         {
+            bool iconEnabled = _encSfx.Checked && _encFiles.Enabled;
+            _encIcon.Enabled = iconEnabled;
+            _encIconLabel.Enabled = iconEnabled;
+            _encIcon.SetError(false);
             _encPrimary.Text = _encSfx.Checked ? "生成加密包" : "开始加密";
             _encBatch?.ClearBanner();
+        }
+
+        private void OnEncryptIconChanged(object? sender, EventArgs e)
+        {
+            if (_encIconLabel is not null)
+            {
+                _encIcon.SetError(false);
+                _encBatch?.ClearBanner();
+            }
         }
 
         private void OnEncryptBatchFinished() => ClearPasswordFields();
@@ -443,6 +478,8 @@ namespace Coffer
             _encNeverExpires.Enabled = enabled;
             _encExpiry.Enabled = enabled && !_encNeverExpires.Checked;
             _encSfx.Enabled = enabled;
+            _encIcon.Enabled = enabled && _encSfx.Checked;
+            _encIconLabel.Enabled = _encIcon.Enabled;
         }
 
         private void SyncEncryptPasswordMask()
@@ -1115,6 +1152,7 @@ namespace Coffer
             _proBatch.ClearBanner();
             _proInput.SetError(false);
             _proOutput.SetError(false);
+            _proIcon.SetError(false);
 
             if (!_proInput.HasSelection)
             {
@@ -1161,13 +1199,22 @@ namespace Coffer
                 return;
             }
 
+            string? iconPath = _proIcon.HasSelection ? _proIcon.Paths[0] : null;
+            if (iconPath is not null && !IconPatcher.TryLoad(iconPath, out _, out string? iconError))
+            {
+                _proIcon.SetError(true);
+                _proBatch.ShowError("图标文件无效：" + iconError);
+                _proIcon.FocusInput();
+                return;
+            }
+
             _host!.Settings.LastProtectInput = input;
             _host.Settings.LastProtectOutput = output;
             _host.Settings.OverwriteExisting = _proOverwrite.Checked;
             _host.SaveSettings();
 
             _proBatch.SuccessMessage = "已完成：保护版已生成，可直接双击运行，无需输入密码。";
-            _proBatch.Start(new JobRequest[] { new ProgramProtectJob(input, outputExe, _proOverwrite.Checked) }, output);
+            _proBatch.Start(new JobRequest[] { new ProgramProtectJob(input, outputExe, _proOverwrite.Checked, iconPath) }, output);
         }
 
         private void OnProtectCancelClick(object? sender, EventArgs e) => _proBatch.CancelAll();
@@ -1176,10 +1223,21 @@ namespace Coffer
         {
             _proInput.Clear();
             _proOutput.Clear();
+            _proIcon.Clear();
+            _proIcon.SetError(false);
             _proOverwrite.Checked = false;
             _proInput.SetError(false);
             _proOutput.SetError(false);
             _proBatch.ClearBanner();
+        }
+
+        private void OnProtectIconChanged(object? sender, EventArgs e)
+        {
+            if (_proIconLabel is not null)
+            {
+                _proIcon.SetError(false);
+                _proBatch?.ClearBanner();
+            }
         }
 
         private void OnProtectInputChanged(object? sender, EventArgs e)
@@ -1213,6 +1271,7 @@ namespace Coffer
         {
             _proInput.Enabled = enabled;
             _proOutput.Enabled = enabled;
+            _proIcon.Enabled = enabled;
             _proOverwrite.Enabled = enabled;
         }
 

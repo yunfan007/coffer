@@ -64,7 +64,7 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 <img src="docs/screenshots/05-protect.png" width="720">
 
-Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `.exe`，选输出目录，点“生成保护版”，得到 `<原名>-protected.exe`。原程序用 AES-256-CBC 加密后与原生加载器拼接，主密钥拆成 5 段随机分片、异或混淆后存入尾部清单，并附 HMAC-SHA256 完整性校验；运行时加载器解密到 `%TEMP%\CofferProtect` 启动原程序，等待退出后删除临时文件。全程不需要输入密码，主要用来提高静态分析与直接反编译的门槛。
+Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `.exe`，选输出目录，必要时再选一个 `.ico` 作为输出程序的图标，点“生成保护版”，得到 `<原名>-protected.exe`。原程序用 AES-256-CBC 加密后与原生加载器拼接，主密钥拆成 5 段随机分片、异或混淆后存入尾部清单，并附 HMAC-SHA256 完整性校验；运行时加载器解密到 `%TEMP%\CofferProtect` 启动原程序，等待退出后删除临时文件。全程不需要输入密码，主要用来提高静态分析与直接反编译的门槛。
 
 只支持单文件 `.exe`（图形界面或控制台），不封装 DLL，也不包含同目录的配置/数据文件；需要外部依赖的程序请先做成单文件版本。这是轻量保护壳，不能替代真正的访问控制。
 
@@ -89,6 +89,7 @@ Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `
 
 - **命令行 CLI**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `protect` / `skill-pack` / `skill-unpack`，`--help` 查看完整用法。
 - **自包含加密包（SFX）**：界面上勾选“生成自包含加密包（.exe）”，或 `coffer sfx` 生成单个 exe，双击输入密码就能解出，对方不用装 Coffer。
+- **自定义程序图标**：SFX 自解压包与程序保护生成的 exe 都可以指定 `.ico` 图标——界面上在加密页“程序图标”行或程序保护页选择，命令行用 `--icon <图标.ico>`；不指定则保留内置图标。
 - **程序加密保护**：1.2.2 起在“程序保护”页或 `coffer protect` 中直接给单文件 exe 加壳；`protect\build-protected.ps1` 则用于给 Coffer 自己生成程序集加密 + 分段密钥 + 内存加载的保护版。
 - **Skill 加密**：界面的“Skill 加密”页或 `coffer skill-pack` 把 Skill 打成带引导 `SKILL.md`、自带解密器和密文负载的标准 zip，AI 导入后先向用户要密码再解锁真实 Skill。
 

@@ -32,6 +32,7 @@ public static class ProgramProtector
         string inputExe,
         string outputExe,
         bool overwrite = false,
+        string? iconPath = null,
         IProgress<ProgressReport>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -98,6 +99,11 @@ public static class ProgramProtector
             return OperationResult.Fail(CofferError.Conflict, "输出文件已存在，请更换文件名或加 --overwrite。");
         }
 
+        if (!IconPatcher.TryLoad(iconPath, out IconFile? icon, out string? iconError))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, iconError ?? "图标文件无效。");
+        }
+
         string buildPath = outputFull + ".building-" + Guid.NewGuid().ToString("N")[..8];
         byte[] key = RandomNumberGenerator.GetBytes(32);
         try
@@ -116,6 +122,18 @@ public static class ProgramProtector
                 probe.Position = 0;
 
                 byte[] stub = LoadStub(info.Subsystem == 2);
+                if (icon is not null)
+                {
+                    try
+                    {
+                        stub = IconPatcher.Apply(stub, icon);
+                    }
+                    catch (Exception ex)
+                    {
+                        return OperationResult.Fail(CofferError.IoFailure, "无法写入自定义图标：" + ex.Message);
+                    }
+                }
+
                 byte[] iv = RandomNumberGenerator.GetBytes(16);
                 uint maskSeed = BinaryPrimitives.ReadUInt32LittleEndian(RandomNumberGenerator.GetBytes(4));
 

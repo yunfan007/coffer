@@ -29,6 +29,7 @@ public static class SfxBuilder
         DateTime expiresAt,
         bool neverExpires,
         bool overwrite = false,
+        string? iconPath = null,
         IProgress<ProgressReport>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -70,7 +71,23 @@ public static class SfxBuilder
             return OperationResult.Fail(CofferError.Conflict, "输出文件已存在，请更换文件名或加 --overwrite。");
         }
 
+        if (!IconPatcher.TryLoad(iconPath, out IconFile? icon, out string? iconError))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, iconError ?? "图标文件无效。");
+        }
+
         byte[] stub = LoadStub();
+        if (icon is not null)
+        {
+            try
+            {
+                stub = IconPatcher.Apply(stub, icon);
+            }
+            catch (Exception ex)
+            {
+                return OperationResult.Fail(CofferError.IoFailure, "无法写入自定义图标：" + ex.Message);
+            }
+        }
         string workDir = Path.Combine(Path.GetTempPath(), "coffer-sfx-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
 

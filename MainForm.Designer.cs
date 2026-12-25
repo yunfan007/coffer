@@ -20,6 +20,8 @@ namespace Coffer
         private System.Windows.Forms.DateTimePicker _encExpiry;
         private System.Windows.Forms.CheckBox _encNeverExpires;
         private System.Windows.Forms.CheckBox _encSfx;
+        private System.Windows.Forms.Label _encIconLabel;
+        private PathPicker _encIcon;
         private InlineBanner _encBanner;
         private ProgressStrip _encProgress;
         private FlatButton _encClear;
@@ -90,6 +92,8 @@ namespace Coffer
         private PathPicker _proInput;
         private System.Windows.Forms.Label _proOutputLabel;
         private PathPicker _proOutput;
+        private System.Windows.Forms.Label _proIconLabel;
+        private PathPicker _proIcon;
         private System.Windows.Forms.CheckBox _proOverwrite;
         private InlineBanner _proBanner;
         private ProgressStrip _proProgress;
@@ -199,6 +203,8 @@ namespace Coffer
             this._encExpiry = new System.Windows.Forms.DateTimePicker();
             this._encNeverExpires = new System.Windows.Forms.CheckBox();
             this._encSfx = new System.Windows.Forms.CheckBox();
+            this._encIconLabel = new System.Windows.Forms.Label();
+            this._encIcon = new PathPicker();
             this._encBanner = new InlineBanner();
             this._encProgress = new ProgressStrip();
             this._encClear = new FlatButton();
@@ -222,8 +228,10 @@ namespace Coffer
             this._encGroup.Controls.Add(this._encExpiry);
             this._encGroup.Controls.Add(this._encNeverExpires);
             this._encGroup.Controls.Add(this._encSfx);
+            this._encGroup.Controls.Add(this._encIconLabel);
+            this._encGroup.Controls.Add(this._encIcon);
             this._encGroup.Location = new System.Drawing.Point(16, 16);
-            this._encGroup.Size = new System.Drawing.Size(1008, 260);
+            this._encGroup.Size = new System.Drawing.Size(1008, 304);
             this._encGroup.Title = "加密设置";
             //
             // _encFilesLabel
@@ -342,19 +350,38 @@ namespace Coffer
             this._encSfx.Text = "生成自包含加密包（.exe）";
             this._encSfx.CheckedChanged += new System.EventHandler(this.OnEncryptSfxChanged);
             //
+            // _encIconLabel
+            //
+            this._encIconLabel.BackColor = System.Drawing.Color.Transparent;
+            this._encIconLabel.Enabled = false;
+            this._encIconLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+            this._encIconLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(41)))), ((int)(((byte)(55)))));
+            this._encIconLabel.Location = new System.Drawing.Point(0, 264);
+            this._encIconLabel.Size = new System.Drawing.Size(92, 20);
+            this._encIconLabel.Text = "程序图标";
+            this._encIconLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            // _encIcon
+            //
+            this._encIcon.Enabled = false;
+            this._encIcon.Location = new System.Drawing.Point(100, 260);
+            this._encIcon.Mode = PathPickerMode.OpenIcon;
+            this._encIcon.Size = new System.Drawing.Size(840, 28);
+            this._encIcon.PathsChanged += new System.EventHandler(this.OnEncryptIconChanged);
+            //
             // _encBanner
             //
-            this._encBanner.Location = new System.Drawing.Point(16, 324);
+            this._encBanner.Location = new System.Drawing.Point(16, 368);
             this._encBanner.Size = new System.Drawing.Size(1008, 44);
             //
             // _encProgress
             //
-            this._encProgress.Location = new System.Drawing.Point(16, 370);
+            this._encProgress.Location = new System.Drawing.Point(16, 414);
             this._encProgress.Size = new System.Drawing.Size(1008, 40);
             //
             // _encClear
             //
-            this._encClear.Location = new System.Drawing.Point(764, 288);
+            this._encClear.Location = new System.Drawing.Point(764, 332);
             this._encClear.Size = new System.Drawing.Size(64, 28);
             this._encClear.Text = "清空";
             this._encClear.Click += new System.EventHandler(this.OnEncryptClearClick);
@@ -362,14 +389,14 @@ namespace Coffer
             // _encCancel
             //
             this._encCancel.Enabled = false;
-            this._encCancel.Location = new System.Drawing.Point(836, 288);
+            this._encCancel.Location = new System.Drawing.Point(836, 332);
             this._encCancel.Size = new System.Drawing.Size(76, 28);
             this._encCancel.Text = "取消";
             this._encCancel.Click += new System.EventHandler(this.OnEncryptCancelClick);
             //
             // _encPrimary
             //
-            this._encPrimary.Location = new System.Drawing.Point(920, 288);
+            this._encPrimary.Location = new System.Drawing.Point(920, 332);
             this._encPrimary.Size = new System.Drawing.Size(104, 28);
             this._encPrimary.Text = "开始加密";
             this._encPrimary.Variant = ButtonVariant.Primary;
@@ -1035,6 +1062,8 @@ namespace Coffer
             this._proInput = new PathPicker();
             this._proOutputLabel = new System.Windows.Forms.Label();
             this._proOutput = new PathPicker();
+            this._proIconLabel = new System.Windows.Forms.Label();
+            this._proIcon = new PathPicker();
             this._proOverwrite = new System.Windows.Forms.CheckBox();
             this._proBanner = new InlineBanner();
             this._proProgress = new ProgressStrip();
@@ -1050,9 +1079,11 @@ namespace Coffer
             this._proGroup.Controls.Add(this._proInput);
             this._proGroup.Controls.Add(this._proOutputLabel);
             this._proGroup.Controls.Add(this._proOutput);
+            this._proGroup.Controls.Add(this._proIconLabel);
+            this._proGroup.Controls.Add(this._proIcon);
             this._proGroup.Controls.Add(this._proOverwrite);
             this._proGroup.Location = new System.Drawing.Point(16, 16);
-            this._proGroup.Size = new System.Drawing.Size(1008, 164);
+            this._proGroup.Size = new System.Drawing.Size(1008, 208);
             this._proGroup.Title = "程序保护设置";
             //
             // _proInputLabel
@@ -1088,28 +1119,45 @@ namespace Coffer
             this._proOutput.Mode = PathPickerMode.Folder;
             this._proOutput.Size = new System.Drawing.Size(840, 28);
             //
+            // _proIconLabel
+            //
+            this._proIconLabel.BackColor = System.Drawing.Color.Transparent;
+            this._proIconLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+            this._proIconLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(41)))), ((int)(((byte)(55)))));
+            this._proIconLabel.Location = new System.Drawing.Point(0, 132);
+            this._proIconLabel.Size = new System.Drawing.Size(92, 20);
+            this._proIconLabel.Text = "程序图标";
+            this._proIconLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            // _proIcon
+            //
+            this._proIcon.Location = new System.Drawing.Point(100, 128);
+            this._proIcon.Mode = PathPickerMode.OpenIcon;
+            this._proIcon.Size = new System.Drawing.Size(840, 28);
+            this._proIcon.PathsChanged += new System.EventHandler(this.OnProtectIconChanged);
+            //
             // _proOverwrite
             //
             this._proOverwrite.AutoSize = true;
             this._proOverwrite.BackColor = System.Drawing.Color.Transparent;
             this._proOverwrite.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
             this._proOverwrite.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(41)))), ((int)(((byte)(55)))));
-            this._proOverwrite.Location = new System.Drawing.Point(100, 128);
+            this._proOverwrite.Location = new System.Drawing.Point(100, 172);
             this._proOverwrite.Text = "覆盖同名输出文件";
             //
             // _proBanner
             //
-            this._proBanner.Location = new System.Drawing.Point(16, 224);
+            this._proBanner.Location = new System.Drawing.Point(16, 268);
             this._proBanner.Size = new System.Drawing.Size(1008, 44);
             //
             // _proProgress
             //
-            this._proProgress.Location = new System.Drawing.Point(16, 270);
+            this._proProgress.Location = new System.Drawing.Point(16, 314);
             this._proProgress.Size = new System.Drawing.Size(1008, 40);
             //
             // _proClear
             //
-            this._proClear.Location = new System.Drawing.Point(764, 188);
+            this._proClear.Location = new System.Drawing.Point(764, 232);
             this._proClear.Size = new System.Drawing.Size(64, 28);
             this._proClear.Text = "清空";
             this._proClear.Click += new System.EventHandler(this.OnProtectClearClick);
@@ -1117,14 +1165,14 @@ namespace Coffer
             // _proCancel
             //
             this._proCancel.Enabled = false;
-            this._proCancel.Location = new System.Drawing.Point(836, 188);
+            this._proCancel.Location = new System.Drawing.Point(836, 232);
             this._proCancel.Size = new System.Drawing.Size(76, 28);
             this._proCancel.Text = "取消";
             this._proCancel.Click += new System.EventHandler(this.OnProtectCancelClick);
             //
             // _proPrimary
             //
-            this._proPrimary.Location = new System.Drawing.Point(920, 188);
+            this._proPrimary.Location = new System.Drawing.Point(920, 232);
             this._proPrimary.Size = new System.Drawing.Size(104, 28);
             this._proPrimary.Text = "生成保护版";
             this._proPrimary.Variant = ButtonVariant.Primary;

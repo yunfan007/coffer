@@ -190,7 +190,7 @@ internal static class Cli
     {
         if (options.Paths.Count == 0 || string.IsNullOrWhiteSpace(options.OutputPath))
         {
-            Error("用法：coffer sfx <文件或文件夹...> -o <输出.exe> -p <密码> [--never | --expire \"yyyy-MM-dd HH:mm\"] [--overwrite]");
+            Error("用法：coffer sfx <文件或文件夹...> -o <输出.exe> -p <密码> [--never | --expire \"yyyy-MM-dd HH:mm\"] [--icon <图标.ico>] [--overwrite]");
             return 2;
         }
 
@@ -206,7 +206,7 @@ internal static class Cli
             return 2;
         }
 
-        OperationResult result = SfxBuilder.Create(options.Paths, options.OutputPath, password, expiresAt, neverExpires, options.Overwrite);
+        OperationResult result = SfxBuilder.Create(options.Paths, options.OutputPath, password, expiresAt, neverExpires, options.Overwrite, options.IconPath);
         return Report(result, string.Join("; ", options.Paths)) == 0 ? 0 : 1;
     }
 
@@ -214,11 +214,11 @@ internal static class Cli
     {
         if (options.Paths.Count != 1 || string.IsNullOrWhiteSpace(options.OutputPath))
         {
-            Error("用法：coffer protect <程序.exe> -o <输出.exe> [--overwrite]");
+            Error("用法：coffer protect <程序.exe> -o <输出.exe> [--icon <图标.ico>] [--overwrite]");
             return 2;
         }
 
-        OperationResult result = ProgramProtector.Create(options.Paths[0], options.OutputPath, options.Overwrite);
+        OperationResult result = ProgramProtector.Create(options.Paths[0], options.OutputPath, options.Overwrite, options.IconPath);
         return Report(result, options.Paths[0]) == 0 ? 0 : 1;
     }
 
@@ -418,6 +418,15 @@ internal static class Cli
                 case "--overwrite":
                     options.Overwrite = true;
                     break;
+                case "--icon":
+                    if (!TakeValue(args, ref i, out string iconValue))
+                    {
+                        error = "--icon 缺少图标文件路径。";
+                        return false;
+                    }
+
+                    options.IconPath = iconValue;
+                    break;
                 case "-h":
                 case "--help":
                     options.Help = true;
@@ -465,10 +474,11 @@ internal static class Cli
                   把文件夹压缩为 zip
               unpack <压缩包.zip> -o <输出目录> [--overwrite]
                   解压 zip（防路径穿越）
-              sfx <文件或文件夹...> -o <输出.exe> -p <密码> [--never | --expire "..."] [--overwrite]
+              sfx <文件或文件夹...> -o <输出.exe> -p <密码> [--never | --expire "..."] [--icon <图标.ico>] [--overwrite]
                   生成自包含加密包：双击后输入密码即可解出，无需安装 Coffer
-              protect <程序.exe> -o <输出.exe> [--overwrite]
+              protect <程序.exe> -o <输出.exe> [--icon <图标.ico>] [--overwrite]
                   程序加密保护：把单文件 exe 封装为带原生加载器的保护版，密钥分段混淆储存，无需密码即可运行
+                  两者均可用 --icon 为输出 exe 指定自定义图标（.ico），省略则使用内置图标
               skill-pack <Skill 目录> -o <输出.zip> -p <密码> [--overwrite]
                   把 Skill 加密为带引导 SKILL.md 与自带解密器的技能包 zip
               skill-unpack <加密Skill.zip> -o <输出目录> -p <密码> [--overwrite]
@@ -478,14 +488,15 @@ internal static class Cli
               -p, --password <密码>   也可用环境变量 COFFER_PASSWORD，缺省时交互式输入
               -o, --out <路径>        输出目录或输出文件
               --overwrite             允许覆盖同名输出
+              --icon <图标.ico>       为 sfx / protect 生成的 exe 设置自定义图标
               -h, --help              显示本帮助
               -v, --version           显示版本
 
             示例：
               Coffer.exe encrypt D:\docs\report.pdf -o D:\out -p "S3cret!Pass"
               Coffer.exe decrypt D:\out\report.cfr -o D:\restore -p "S3cret!Pass"
-              Coffer.exe sfx D:\docs\report.pdf -o D:\out\report-sfx.exe -p "S3cret!Pass" --never
-              Coffer.exe protect D:\tools\mytool.exe -o D:\out\mytool-protected.exe
+              Coffer.exe sfx D:\docs\report.pdf -o D:\out\report-sfx.exe -p "S3cret!Pass" --never --icon D:\art\report.ico
+              Coffer.exe protect D:\tools\mytool.exe -o D:\out\mytool-protected.exe --icon D:\art\mytool.ico
               Coffer.exe skill-pack C:\skills\my-skill -o D:\out\my-skill.enc.zip -p "S3cret!Pass"
             """);
     }
@@ -546,6 +557,8 @@ internal static class Cli
         public string? Password { get; set; }
 
         public string? Expire { get; set; }
+
+        public string? IconPath { get; set; }
 
         public bool NeverExpires { get; set; }
 

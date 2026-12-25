@@ -73,28 +73,30 @@ public sealed record SfxJob(
     string Password,
     DateTime ExpiresAt,
     bool NeverExpires,
-    bool Overwrite = false) : JobRequest
+    bool Overwrite = false,
+    string? IconPath = null) : JobRequest
 {
     public override string Kind => "加密包";
 
     public override string DisplayName => Path.GetFileName(OutputExe);
 
     internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
-        => SfxBuilder.Create(Inputs, OutputExe, Password, ExpiresAt, NeverExpires, Overwrite, progress, cancellationToken);
+        => SfxBuilder.Create(Inputs, OutputExe, Password, ExpiresAt, NeverExpires, Overwrite, IconPath, progress, cancellationToken);
 }
 
 /// <summary>保护一个单文件 Windows 程序，生成带原生加载器的保护版 exe。</summary>
 public sealed record ProgramProtectJob(
     string InputExe,
     string OutputExe,
-    bool Overwrite = false) : JobRequest
+    bool Overwrite = false,
+    string? IconPath = null) : JobRequest
 {
     public override string Kind => "程序保护";
 
     public override string DisplayName => Path.GetFileName(InputExe);
 
     internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
-        => ProgramProtector.Create(InputExe, OutputExe, Overwrite, progress, cancellationToken);
+        => ProgramProtector.Create(InputExe, OutputExe, Overwrite, IconPath, progress, cancellationToken);
 }
 
 /// <summary>把 Skill 目录封成带引导与解密器的加密 zip。</summary>

@@ -17,6 +17,9 @@ public enum PathPickerMode
     /// <summary>待保护的 Windows 可执行程序：只认 .exe。</summary>
     OpenProgramExe,
 
+    /// <summary>输出 exe 的自定义图标：只认 .ico。</summary>
+    OpenIcon,
+
     /// <summary>文件夹。</summary>
     Folder,
 }
@@ -43,6 +46,9 @@ public sealed class PathPicker : UserControl
 
     /// <summary>待保护程序过滤器。</summary>
     private const string ProgramExeFilter = "Windows 可执行程序 (*.exe)|*.exe|所有文件 (*.*)|*.*";
+
+    /// <summary>自定义图标过滤器。</summary>
+    private const string IconFilter = "图标 (*.ico)|*.ico";
 
     private readonly FlatTextBox _box = new();
     private readonly FlatButton _browse;
@@ -103,9 +109,12 @@ public sealed class PathPicker : UserControl
         set
         {
             _mode = value;
-            _box.PlaceholderText = value == PathPickerMode.Folder
-                ? "拖拽文件夹到此处，或点击右侧浏览"
-                : "拖拽文件到此处，或点击右侧浏览";
+            _box.PlaceholderText = value switch
+            {
+                PathPickerMode.Folder => "拖拽文件夹到此处，或点击右侧浏览",
+                PathPickerMode.OpenIcon => "默认图标（可选 .ico）",
+                _ => "拖拽文件到此处，或点击右侧浏览",
+            };
         }
     }
 
@@ -195,6 +204,7 @@ public sealed class PathPicker : UserControl
                 PathPickerMode.OpenArchive => "选择 ZIP 压缩包",
                 PathPickerMode.OpenSkillPackage => "选择加密 Skill 包",
                 PathPickerMode.OpenProgramExe => "选择要保护的 Windows 程序",
+                PathPickerMode.OpenIcon => "选择自定义图标",
                 PathPickerMode.OpenCoffer => "选择 .cfr 文件",
                 _ => "选择文件",
             },
@@ -203,6 +213,7 @@ public sealed class PathPicker : UserControl
                 PathPickerMode.OpenArchive => ArchiveFilter,
                 PathPickerMode.OpenSkillPackage => SkillPackageFilter,
                 PathPickerMode.OpenProgramExe => ProgramExeFilter,
+                PathPickerMode.OpenIcon => IconFilter,
                 PathPickerMode.OpenCoffer => CofferFilter,
                 _ => DocumentsFilter,
             },
@@ -267,9 +278,15 @@ public sealed class PathPicker : UserControl
             }
             else if (File.Exists(path))
             {
-                if (Mode != PathPickerMode.OpenArchive &&
-                    Mode != PathPickerMode.OpenSkillPackage ||
-                    path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                bool isAccepted = Mode switch
+                {
+                    PathPickerMode.OpenArchive or PathPickerMode.OpenSkillPackage =>
+                        path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase),
+                    PathPickerMode.OpenIcon =>
+                        path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase),
+                    _ => true,
+                };
+                if (isAccepted)
                 {
                     result.Add(path);
                 }
