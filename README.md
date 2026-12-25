@@ -10,7 +10,7 @@ Windows 上的本地文件加密小工具。双击就能开，不装服务、不
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0B1026)
 ![dotnet](https://img.shields.io/badge/.NET-8%20Desktop-512BD4)
-![version](https://img.shields.io/badge/version-1.2.0-1A4FBA)
+![version](https://img.shields.io/badge/version-1.2.1-1A4FBA)
 ![license](https://img.shields.io/badge/license-DOCA%201.0-lightgrey)
 
 </div>
@@ -34,13 +34,13 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 - **写到一半断电，不会留下半截废文件**。先写 `.cfrpart` 临时文件，长度、校验值、填充全部对上了才替换正式文件；中途失败或取消，临时文件直接删掉。
 - **出错的时候说人话**。"密码不对""文件被改过""已经过期""磁盘空间不够"，分得清清楚楚，而不是一句"操作失败"。
 
-## 左侧四个页签
+## 左侧五个页签
 
 ### 加密
 
 <img src="docs/screenshots/01-encrypt.png" width="720">
 
-拖文件进去，选个输出目录，设密码。想让文件过段时间自动作废，就填一个许可时间；不想管就勾永不过期。选多个文件的话，每个文件各封成一个 `.cfr`。
+拖文件进去，选个输出目录，设密码。想让文件过段时间自动作废，就填一个许可时间；不想管就勾永不过期。选多个文件的话，每个文件各封成一个 `.cfr`。勾选“生成自包含加密包（.exe）”则输出可双击解包的单个 exe，对方不用装 Coffer。
 
 ### 解密
 
@@ -54,18 +54,29 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 顺手带的 ZIP 功能：把文件夹压成 zip，或者把别人发来的 zip 解开。解压是先落临时目录、校验通过再合并进去的，压缩包里藏着的 `..\..\` 这类路径穿不过去。
 
+### Skill 加密
+
+<img src="docs/screenshots/04-skill.png" width="720">
+
+把整个 Skill 目录加密成标准 Skill zip：外层带引导 `SKILL.md` 和自带解密器 `scripts/unlock.ps1`。AI 导入后按引导向用户索取密码，再解开真实 Skill。也可以在这里输入密码，直接解开收到的加密 Skill 包。
+
 ### 关于
 
-<img src="docs/screenshots/04-about.png" width="720">
+<img src="docs/screenshots/05-about.png" width="720">
 
 版本、发行方式、用了哪些开源组件。里面还有一个"校准时间源"按钮，好奇的话可以点一下，看看你电脑的时钟准不准。
 
-## 1.2.0 新增
+## 1.2.1 修复
+
+- 加密页“输出目录”改为目录选择对话框（之前误用了文件选择），所有输出目录控件统一为选目录。
+- 图形界面补齐新增功能入口：加密页可直接生成自包含加密包；新增“Skill 加密”页，可加密 Skill 目录或解开加密 Skill 包。
+
+## 新增功能（1.2.0 起）
 
 - **命令行 CLI**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `skill-pack` / `skill-unpack`，`--help` 查看完整用法。
-- **自包含加密包（SFX）**：`coffer sfx` 生成单个 exe，双击输入密码就能解出，对方不用装 Coffer。
+- **自包含加密包（SFX）**：界面上勾选“生成自包含加密包（.exe）”，或 `coffer sfx` 生成单个 exe，双击输入密码就能解出，对方不用装 Coffer。
 - **程序加密保护**：`protect\build-protected.ps1` 生成程序集加密 + 分段密钥 + 内存加载的保护版，提高静态分析门槛。
-- **Skill 加密**：`coffer skill-pack` 把 Skill 打成带引导 `SKILL.md`、自带解密器和密文负载的标准 zip，AI 导入后先向用户要密码再解锁真实 Skill。
+- **Skill 加密**：界面的“Skill 加密”页或 `coffer skill-pack` 把 Skill 打成带引导 `SKILL.md`、自带解密器和密文负载的标准 zip，AI 导入后先向用户要密码再解锁真实 Skill。
 
 详细用法见 [docs/高级功能.md](docs/高级功能.md)。
 
@@ -73,8 +84,8 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 到 [Releases](https://github.com/yunfan007/coffer/releases/latest) 下载：
 
-- `Coffer-1.2.0-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
-- `Coffer-1.2.0-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
+- `Coffer-1.2.1-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
+- `Coffer-1.2.1-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
 
 程序没有安装包，双击即用。
 
@@ -96,7 +107,7 @@ dotnet publish Coffer.csproj -c Release -r win-x64
 
 需要程序保护版时再运行 `pwsh -NoProfile -File protect\build-protected.ps1`；修改过 `protect\SfxStub.cs` 时先按文件顶部注释用 .NET Framework 的 `csc.exe` 重新编译 `Resources\sfx-stub.exe`。
 
-界面就是一个窗体：左边一列竖直居中的页签，四页的控件都摆在 `MainForm.Designer.cs` 的 TabPage 上，位置是设计器里拖出来的坐标，按钮点击、勾选变化这些事件也在那儿挂好，`MainForm.cs` 里只剩"点下去之后做什么"。用 Visual Studio 打开 `Coffer.sln`，双击 `MainForm.cs` 就能直接在设计器里看和改。
+界面就是一个窗体：左边一列竖直居中的页签，五页的控件都摆在 `MainForm.Designer.cs` 的 TabPage 上，位置是设计器里拖出来的坐标，按钮点击、勾选变化这些事件也在那儿挂好，`MainForm.cs` 里只剩"点下去之后做什么"。用 Visual Studio 打开 `Coffer.sln`，双击 `MainForm.cs` 就能直接在设计器里看和改。
 
 1.2.0 起采用浅灰蓝画布 + 白色卡片 + 深色侧栏（品牌区与底部版本信息矢量绘制），主色为蓝色；分组框标题压在上边框上，按钮和输入框仍是直角加 1px 描边——没有阴影、圆角卡片和胶囊按钮。配色统一收在 `Theme.cs`，自绘控件全部取这里的令牌。
 

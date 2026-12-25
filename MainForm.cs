@@ -19,13 +19,14 @@ public partial class MainForm : Form
     private BatchRunner _encBatch = null!;
     private BatchRunner _decBatch = null!;
     private BatchRunner _arcBatch = null!;
+    private BatchRunner _skillBatch = null!;
     private Icon? _smallIcon;
     private Icon? _railLogo;
     private UiScale? _uiScale;
 
     /// <summary>界面里显示的版本号取自程序集，免得升级后状态栏还写着旧版本。</summary>
     private static readonly string VersionText =
-        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.0";
+        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.1";
 
     public MainForm()
         : this(null)
@@ -50,12 +51,15 @@ public partial class MainForm : Form
         _encBatch = new BatchRunner(host, "加密", _encBanner, _encProgress, _encPrimary, _encCancel, _encClear, SetEncryptInputsEnabled, OnEncryptBatchFinished);
         _decBatch = new BatchRunner(host, "解密", _decBanner, _decProgress, _decPrimary, _decCancel, _decClear, SetDecryptInputsEnabled, OnDecryptBatchFinished);
         _arcBatch = new BatchRunner(host, "压缩", _arcBanner, _arcProgress, _arcPrimary, _arcCancel, _arcClear, SetArchiveInputsEnabled, OnArchiveBatchFinished);
+        _skillBatch = new BatchRunner(host, "Skill", _skillBanner, _skillProgress, _skillPrimary, _skillCancel, _skillClear, SetSkillInputsEnabled, OnSkillBatchFinished);
 
         _encExpiry.Value = DateTime.Now.AddDays(7);
         _decOverwrite.Checked = host.Settings.OverwriteExisting;
         _arcOverwrite.Checked = host.Settings.OverwriteExisting;
+        _skillOverwrite.Checked = host.Settings.OverwriteExisting;
         RestoreSettings(host);
         ApplyArchiveMode();
+        ApplySkillMode();
         _abtIcon.Image = LoadAppIcon();
 
         _statusTimer.Start();
@@ -74,7 +78,7 @@ public partial class MainForm : Form
             page.BackColor = Theme.Canvas;
         }
 
-        foreach (Control group in new Control[] { _encGroup, _decGroup, _arcCompressGroup, _arcDecompressGroup, _abtInfoGroup })
+        foreach (Control group in new Control[] { _encGroup, _decGroup, _arcCompressGroup, _arcDecompressGroup, _skillPackGroup, _skillUnpackGroup, _abtInfoGroup })
         {
             group.BackColor = Theme.Surface;
         }
@@ -85,7 +89,7 @@ public partial class MainForm : Form
         _statusBar.BackColor = Theme.Surface;
 
         Font hintFont = new("Microsoft YaHei UI", 10.5F, FontStyle.Bold, GraphicsUnit.Point);
-        foreach (Label hint in new[] { _encHint, _decHint, _arcHint })
+        foreach (Label hint in new[] { _encHint, _decHint, _arcHint, _skillHint })
         {
             hint.Font = hintFont;
             hint.ForeColor = Theme.Ink;
@@ -193,6 +197,21 @@ public partial class MainForm : Form
         {
             _arcSourceFolder.SetPaths(new[] { lastSource });
         }
+
+        string? lastSkillSource = host.Settings.LastSkillSource;
+        if (!string.IsNullOrWhiteSpace(lastSkillSource) && Directory.Exists(lastSkillSource))
+        {
+            _skillSourceFolder.SetPaths(new[] { lastSkillSource });
+        }
+
+        string? lastSkillPackage = host.Settings.LastSkillPackage;
+        if (!string.IsNullOrWhiteSpace(lastSkillPackage) && File.Exists(lastSkillPackage))
+        {
+            _skillPackageFile.SetPaths(new[] { lastSkillPackage });
+        }
+
+        RestoreDirectory(host.Settings.LastSkillOutput, _skillPackOutput);
+        RestoreDirectory(host.Settings.LastSkillOutput, _skillUnpackOutput);
     }
 
     private static void RestoreDirectory(string? path, PathPicker picker)
@@ -266,7 +285,7 @@ public partial class MainForm : Form
 
     private void OnFormKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D4)
+        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D5)
         {
             SelectPage(e.KeyCode - Keys.D1);
             e.Handled = true;
@@ -310,7 +329,8 @@ public partial class MainForm : Form
         _navEncrypt.Selected = index == 0;
         _navDecrypt.Selected = index == 1;
         _navArchive.Selected = index == 2;
-        _navAbout.Selected = index == 3;
+        _navSkill.Selected = index == 3;
+        _navAbout.Selected = index == 4;
     }
 
     private void OnNavEncryptClick(object? sender, EventArgs e) => SelectPage(0);
@@ -319,7 +339,9 @@ public partial class MainForm : Form
 
     private void OnNavArchiveClick(object? sender, EventArgs e) => SelectPage(2);
 
-    private void OnNavAboutClick(object? sender, EventArgs e) => SelectPage(3);
+    private void OnNavSkillClick(object? sender, EventArgs e) => SelectPage(3);
+
+    private void OnNavAboutClick(object? sender, EventArgs e) => SelectPage(4);
 
     private void OnPageChanged(object? sender, EventArgs e) => UpdateNav();
 
@@ -362,7 +384,7 @@ public partial class MainForm : Form
 
     private void OnEncryptClick(object? sender, EventArgs e)
     {
-        if (_encBatch.Busy || !TryBuildEncryptRequests(out List<JobRequest> requests, out string outputDirectory))
+        if (_encBatch.Busy || !TryValidateEncryptInputs(out string password, out DateTime expiry, out bool neverExpires, out string outputDirectory))
         {
             return;
         }
@@ -370,6 +392,28 @@ public partial class MainForm : Form
         _host!.Settings.LastEncryptOutput = outputDirectory;
         _host.Settings.NeverExpires = _encNeverExpires.Checked;
         _host.SaveSettings();
+
+        List<JobRequest> requests;
+        if (_encSfx.Checked)
+        {
+            // 自包含加密包：单个文件输出 <名称>-sfx.exe；多选先打 zip 再封装成 Coffer-加密包.exe
+            string outputExe = BuildSfxOutputPath(outputDirectory, _encFiles.Paths);
+            requests = new List<JobRequest>
+            {
+                new SfxJob(_encFiles.Paths.ToArray(), outputExe, password, expiry, neverExpires),
+            };
+            _encBatch.SuccessMessage = "已完成：自包含加密包已生成，双击输入密码即可解包。";
+        }
+        else
+        {
+            requests = new List<JobRequest>();
+            foreach (string path in _encFiles.Paths)
+            {
+                requests.Add(new EncryptJob(new EncryptRequest(path, outputDirectory, password, expiry, neverExpires)));
+            }
+
+            _encBatch.SuccessMessage = null;
+        }
 
         // 密码不驻留在界面控件里，入队后立即清空
         ClearPasswordFields();
@@ -390,6 +434,7 @@ public partial class MainForm : Form
         _encOutput.SetError(false);
         _encPassword.IsError = false;
         _encConfirm.IsError = false;
+        _encSfx.Checked = false;
         _encBatch.ClearBanner();
     }
 
@@ -399,6 +444,15 @@ public partial class MainForm : Form
 
     private void OnEncryptNeverExpiresChanged(object? sender, EventArgs e)
         => _encExpiry.Enabled = !_encNeverExpires.Checked;
+
+    private void OnEncryptSfxChanged(object? sender, EventArgs e)
+    {
+        _encPrimary.Text = _encSfx.Checked ? "生成加密包" : "开始加密";
+        _encHint.Text = _encSfx.Checked
+            ? "文件在本机完成加密，并封装成可双击运行的自包含加密包（.exe）；不联网、不上传。"
+            : "文件在本机完成加密；勾选“自包含加密包”生成可双击解包的 .exe，否则生成 .cfr。不联网、不上传。";
+        _encBatch?.ClearBanner();
+    }
 
     private void OnEncryptBatchFinished() => ClearPasswordFields();
 
@@ -419,6 +473,7 @@ public partial class MainForm : Form
         _encShowPassword.Enabled = enabled;
         _encNeverExpires.Enabled = enabled;
         _encExpiry.Enabled = enabled && !_encNeverExpires.Checked;
+        _encSfx.Enabled = enabled;
     }
 
     private void SyncEncryptPasswordMask()
@@ -441,9 +496,15 @@ public partial class MainForm : Form
         }
     }
 
-    private bool TryBuildEncryptRequests(out List<JobRequest> requests, out string outputDirectory)
+    private bool TryValidateEncryptInputs(
+        out string password,
+        out DateTime expiry,
+        out bool neverExpires,
+        out string outputDirectory)
     {
-        requests = new List<JobRequest>();
+        password = string.Empty;
+        expiry = DateTime.MaxValue;
+        neverExpires = false;
         outputDirectory = _encOutput.PrimaryPath ?? string.Empty;
 
         _encBatch.ClearBanner();
@@ -473,7 +534,7 @@ public partial class MainForm : Form
             _encOutput.SetPaths(new[] { outputDirectory });
         }
 
-        string password = _encPassword.Text;
+        password = _encPassword.Text;
         if (password.Length < 8)
         {
             _encPassword.IsError = true;
@@ -490,19 +551,35 @@ public partial class MainForm : Form
             return false;
         }
 
-        DateTime expiry = _encNeverExpires.Checked ? DateTime.MaxValue : _encExpiry.Value;
-        if (!_encNeverExpires.Checked && expiry <= DateTime.Now.AddMinutes(1))
+        neverExpires = _encNeverExpires.Checked;
+        expiry = neverExpires ? DateTime.MaxValue : _encExpiry.Value;
+        if (!neverExpires && expiry <= DateTime.Now.AddMinutes(1))
         {
             _encBatch.ShowError("许可时间必须晚于当前时间，或勾选「永不过期」。");
             return false;
         }
 
-        foreach (string path in _encFiles.Paths)
+        return true;
+    }
+
+    private static string BuildSfxOutputPath(string directory, IReadOnlyList<string> inputs)
+    {
+        string stem = inputs.Count == 1
+            ? Path.GetFileNameWithoutExtension(inputs[0]) + "-sfx"
+            : "Coffer-加密包";
+        return GetUniqueFilePath(directory, stem, ".exe");
+    }
+
+    private static string GetUniqueFilePath(string directory, string stem, string extension)
+    {
+        string candidate = Path.Combine(directory, stem + extension);
+        int index = 2;
+        while (File.Exists(candidate))
         {
-            requests.Add(new EncryptJob(new EncryptRequest(path, outputDirectory, password, expiry, _encNeverExpires.Checked)));
+            candidate = Path.Combine(directory, $"{stem} ({index++}){extension}");
         }
 
-        return true;
+        return candidate;
     }
 
     // ── 解密页 ───────────────────────────────────────────────────
@@ -791,6 +868,272 @@ public partial class MainForm : Form
                fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
+    // ── Skill 加密页 ──────────────────────────────────────────────
+
+    private void OnSkillClick(object? sender, EventArgs e)
+    {
+        if (_skillBatch.Busy)
+        {
+            return;
+        }
+
+        _skillBatch.ClearBanner();
+        _skillSourceFolder.SetError(false);
+        _skillPackOutput.SetError(false);
+        _skillPackPassword.IsError = false;
+        _skillPackConfirm.IsError = false;
+        _skillPackageFile.SetError(false);
+        _skillUnpackOutput.SetError(false);
+        _skillUnpackPassword.IsError = false;
+
+        if (_skillPackOption.Checked)
+        {
+            StartSkillPack();
+        }
+        else
+        {
+            StartSkillUnpack();
+        }
+    }
+
+    private void OnSkillCancelClick(object? sender, EventArgs e) => _skillBatch.CancelAll();
+
+    private void OnSkillModeChanged(object? sender, EventArgs e) => ApplySkillMode();
+
+    private void OnSkillClearClick(object? sender, EventArgs e)
+    {
+        _skillSourceFolder.Clear();
+        _skillPackOutput.Clear();
+        _skillPackPassword.Text = string.Empty;
+        _skillPackConfirm.Text = string.Empty;
+        _skillPackShowPassword.Checked = false;
+        _skillPackageFile.Clear();
+        _skillUnpackOutput.Clear();
+        _skillUnpackPassword.Text = string.Empty;
+        _skillUnpackShowPassword.Checked = false;
+        _skillOverwrite.Checked = false;
+        _skillSourceFolder.SetError(false);
+        _skillPackOutput.SetError(false);
+        _skillPackPassword.IsError = false;
+        _skillPackConfirm.IsError = false;
+        _skillPackageFile.SetError(false);
+        _skillUnpackOutput.SetError(false);
+        _skillUnpackPassword.IsError = false;
+        _skillBatch.ClearBanner();
+    }
+
+    private void OnSkillSourceChanged(object? sender, EventArgs e)
+    {
+        if (!_skillSourceFolder.HasSelection || _skillPackOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? parent = Directory.GetParent(_skillSourceFolder.Paths[0])?.FullName;
+        if (!string.IsNullOrWhiteSpace(parent))
+        {
+            _skillPackOutput.SetPaths(new[] { parent });
+        }
+    }
+
+    private void OnSkillPackageChanged(object? sender, EventArgs e)
+    {
+        if (!_skillPackageFile.HasSelection || _skillUnpackOutput.HasSelection)
+        {
+            return;
+        }
+
+        string archive = _skillPackageFile.Paths[0];
+        string? directory = Path.GetDirectoryName(archive);
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            return;
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(archive);
+        _skillUnpackOutput.SetPaths(new[] { Path.Combine(directory, stem + "-decrypted") });
+    }
+
+    private void OnSkillPackShowPasswordChanged(object? sender, EventArgs e)
+    {
+        bool mask = !_skillPackShowPassword.Checked;
+        _skillPackPassword.UseSystemPasswordChar = mask;
+        _skillPackConfirm.UseSystemPasswordChar = mask;
+    }
+
+    private void OnSkillUnpackShowPasswordChanged(object? sender, EventArgs e)
+        => _skillUnpackPassword.UseSystemPasswordChar = !_skillUnpackShowPassword.Checked;
+
+    private void OnSkillBatchFinished()
+    {
+        _skillPackPassword.Text = string.Empty;
+        _skillPackConfirm.Text = string.Empty;
+        _skillPackShowPassword.Checked = false;
+        _skillUnpackPassword.Text = string.Empty;
+        _skillUnpackShowPassword.Checked = false;
+    }
+
+    private void SetSkillInputsEnabled(bool enabled)
+    {
+        _skillPackOption.Enabled = enabled;
+        _skillUnpackOption.Enabled = enabled;
+        _skillSourceFolder.Enabled = enabled;
+        _skillPackOutput.Enabled = enabled;
+        _skillPackPassword.Enabled = enabled;
+        _skillPackConfirm.Enabled = enabled;
+        _skillPackShowPassword.Enabled = enabled;
+        _skillPackageFile.Enabled = enabled;
+        _skillUnpackOutput.Enabled = enabled;
+        _skillUnpackPassword.Enabled = enabled;
+        _skillUnpackShowPassword.Enabled = enabled;
+        _skillOverwrite.Enabled = enabled;
+    }
+
+    private void ApplySkillMode()
+    {
+        bool pack = _skillPackOption.Checked;
+        _skillPackGroup.Visible = pack;
+        _skillUnpackGroup.Visible = !pack;
+        _skillPrimary.Text = pack ? "加密 Skill" : "解开 Skill 包";
+        _skillBatch?.ClearBanner();
+    }
+
+    private void StartSkillPack()
+    {
+        if (!_skillSourceFolder.HasSelection)
+        {
+            _skillSourceFolder.SetError(true);
+            _skillBatch.ShowError("请选择要加密的 Skill 目录。");
+            _skillSourceFolder.FocusInput();
+            return;
+        }
+
+        string source = _skillSourceFolder.Paths[0];
+        if (!Directory.Exists(source))
+        {
+            _skillSourceFolder.SetError(true);
+            _skillBatch.ShowError("Skill 目录不存在。");
+            _skillSourceFolder.FocusInput();
+            return;
+        }
+
+        if (!File.Exists(Path.Combine(source, "SKILL.md")))
+        {
+            _skillSourceFolder.SetError(true);
+            _skillBatch.ShowError("该目录不是有效的 Skill：根目录缺少 SKILL.md。");
+            _skillSourceFolder.FocusInput();
+            return;
+        }
+
+        string output = _skillPackOutput.PrimaryPath ?? Directory.GetParent(source)?.FullName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            _skillPackOutput.SetError(true);
+            _skillBatch.ShowError("请选择输出目录。");
+            return;
+        }
+
+        if (IsInside(output, source))
+        {
+            _skillPackOutput.SetError(true);
+            _skillBatch.ShowError("输出目录不能位于 Skill 目录内部，否则会把加密包写进原 Skill。");
+            return;
+        }
+
+        string password = _skillPackPassword.Text;
+        if (password.Length < 8)
+        {
+            _skillPackPassword.IsError = true;
+            _skillBatch.ShowError("密码至少 8 位，建议混合大小写、数字与符号。");
+            _skillPackPassword.FocusInput();
+            return;
+        }
+
+        if (!string.Equals(password, _skillPackConfirm.Text, StringComparison.Ordinal))
+        {
+            _skillPackConfirm.IsError = true;
+            _skillBatch.ShowError("两次输入的密码不一致。");
+            _skillPackConfirm.FocusInput();
+            return;
+        }
+
+        _skillPackOutput.SetPaths(new[] { output });
+        _host!.Settings.LastSkillSource = source;
+        _host.Settings.LastSkillOutput = output;
+        _host.SaveSettings();
+
+        string dirName = new DirectoryInfo(source).Name;
+        string outputZip = GetUniqueFilePath(output, dirName + "-locked", ".zip");
+
+        _skillPackPassword.Text = string.Empty;
+        _skillPackConfirm.Text = string.Empty;
+        _skillPackShowPassword.Checked = false;
+
+        _skillBatch.SuccessMessage = "已完成：加密 Skill 包已生成，可按标准 Skill 包导入。";
+        _skillBatch.Start(new JobRequest[] { new SkillPackJob(source, outputZip, password) }, output);
+    }
+
+    private void StartSkillUnpack()
+    {
+        if (!_skillPackageFile.HasSelection)
+        {
+            _skillPackageFile.SetError(true);
+            _skillBatch.ShowError("请选择要解开的加密 Skill 包（.zip）。");
+            _skillPackageFile.FocusInput();
+            return;
+        }
+
+        string package = _skillPackageFile.Paths[0];
+        if (!File.Exists(package) || !package.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            _skillPackageFile.SetError(true);
+            _skillBatch.ShowError("请选择有效的加密 Skill 包（.zip）。");
+            _skillPackageFile.FocusInput();
+            return;
+        }
+
+        string output = _skillUnpackOutput.PrimaryPath ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            string? directory = Path.GetDirectoryName(package);
+            string stem = Path.GetFileNameWithoutExtension(package);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                output = Path.Combine(directory, stem + "-decrypted");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            _skillUnpackOutput.SetError(true);
+            _skillBatch.ShowError("请选择输出目录。");
+            return;
+        }
+
+        string password = _skillUnpackPassword.Text;
+        if (password.Length == 0)
+        {
+            _skillUnpackPassword.IsError = true;
+            _skillBatch.ShowError("请输入加密 Skill 的密码。");
+            _skillUnpackPassword.FocusInput();
+            return;
+        }
+
+        _skillUnpackOutput.SetPaths(new[] { output });
+        _host!.Settings.LastSkillPackage = package;
+        _host.Settings.LastSkillOutput = output;
+        _host.Settings.OverwriteExisting = _skillOverwrite.Checked;
+        _host.SaveSettings();
+
+        _skillUnpackPassword.Text = string.Empty;
+        _skillUnpackShowPassword.Checked = false;
+
+        _skillBatch.SuccessMessage = "已完成：真实 Skill 已释放到输出目录。";
+        _skillBatch.Start(
+            new JobRequest[] { new SkillUnpackJob(package, password, output, _skillOverwrite.Checked) },
+            output);
+    }
+
     // ── 关于页 ───────────────────────────────────────────────────
 
     private static Image? LoadAppIcon()
@@ -904,6 +1247,9 @@ public partial class MainForm : Form
 
         public bool Busy { get; private set; }
 
+        /// <summary>单个任务成功时替换默认“完成：1 个文件处理成功。”文案（如加密包、Skill）。</summary>
+        public string? SuccessMessage { get; set; }
+
         public void ShowError(string message) => _banner.Show(BannerKind.Danger, message);
 
         public void ShowWarning(string message) => _banner.Show(BannerKind.Warning, message);
@@ -1013,7 +1359,7 @@ public partial class MainForm : Form
             if (_failed == 0 && _cancelled == 0)
             {
                 string message = _total == 1
-                    ? $"完成：{_succeeded} 个文件处理成功。"
+                    ? (string.IsNullOrWhiteSpace(SuccessMessage) ? $"完成：{_succeeded} 个文件处理成功。" : SuccessMessage!)
                     : $"完成：{_succeeded} 个文件全部处理成功。";
                 ShowSuccess(message, _outputDirectory is null ? null : "打开输出目录");
                 _onFinished();

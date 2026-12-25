@@ -514,7 +514,7 @@ internal static class Cli
     private static string GetVersion()
     {
         Version? version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version is null ? "1.2.0" : version.ToString(3);
+        return version is null ? "1.2.1" : version.ToString(3);
     }
 
     private static void Out(string message) => Console.WriteLine(message);

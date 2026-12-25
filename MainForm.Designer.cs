@@ -23,6 +23,7 @@ partial class MainForm
     private System.Windows.Forms.Label _encExpiryLabel;
     private System.Windows.Forms.DateTimePicker _encExpiry;
     private System.Windows.Forms.CheckBox _encNeverExpires;
+    private System.Windows.Forms.CheckBox _encSfx;
     private System.Windows.Forms.Label _encExpiryNote;
     private InlineBanner _encBanner;
     private ProgressStrip _encProgress;
@@ -74,6 +75,42 @@ partial class MainForm
     private FlatButton _arcClear;
     private FlatButton _arcCancel;
     private FlatButton _arcPrimary;
+    private System.Windows.Forms.Label _skillHint;
+    private System.Windows.Forms.Label _skillModeLabel;
+    private System.Windows.Forms.RadioButton _skillPackOption;
+    private System.Windows.Forms.RadioButton _skillUnpackOption;
+    private GroupPanel _skillPackGroup;
+    private System.Windows.Forms.Label _skillSourceLabel;
+    private PathPicker _skillSourceFolder;
+    private System.Windows.Forms.Label _skillSourceNote;
+    private System.Windows.Forms.Label _skillPackOutputLabel;
+    private PathPicker _skillPackOutput;
+    private System.Windows.Forms.Label _skillPackOutputNote;
+    private System.Windows.Forms.Label _skillPackPasswordLabel;
+    private FlatTextBox _skillPackPassword;
+    private System.Windows.Forms.CheckBox _skillPackShowPassword;
+    private System.Windows.Forms.Label _skillPackPasswordNote;
+    private System.Windows.Forms.Label _skillPackConfirmLabel;
+    private FlatTextBox _skillPackConfirm;
+    private System.Windows.Forms.Label _skillPackConfirmNote;
+    private GroupPanel _skillUnpackGroup;
+    private System.Windows.Forms.Label _skillPackageLabel;
+    private PathPicker _skillPackageFile;
+    private System.Windows.Forms.Label _skillPackageNote;
+    private System.Windows.Forms.Label _skillUnpackOutputLabel;
+    private PathPicker _skillUnpackOutput;
+    private System.Windows.Forms.Label _skillUnpackOutputNote;
+    private System.Windows.Forms.Label _skillUnpackPasswordLabel;
+    private FlatTextBox _skillUnpackPassword;
+    private System.Windows.Forms.CheckBox _skillUnpackShowPassword;
+    private System.Windows.Forms.Label _skillUnpackPasswordNote;
+    private System.Windows.Forms.CheckBox _skillOverwrite;
+    private InlineBanner _skillBanner;
+    private ProgressStrip _skillProgress;
+    private System.Windows.Forms.Label _skillMeta;
+    private FlatButton _skillClear;
+    private FlatButton _skillCancel;
+    private FlatButton _skillPrimary;
     private System.Windows.Forms.PictureBox _abtIcon;
     private System.Windows.Forms.Label _abtTitle;
     private System.Windows.Forms.Label _abtVersion;
@@ -99,12 +136,14 @@ partial class MainForm
     private RailButton _navEncrypt;
     private RailButton _navDecrypt;
     private RailButton _navArchive;
+    private RailButton _navSkill;
     private RailButton _navAbout;
     private System.Windows.Forms.Panel _railDivider;
     private System.Windows.Forms.TabControl _tabMain;
     private System.Windows.Forms.TabPage _tabEncrypt;
     private System.Windows.Forms.TabPage _tabDecrypt;
     private System.Windows.Forms.TabPage _tabArchive;
+    private System.Windows.Forms.TabPage _tabSkill;
     private System.Windows.Forms.TabPage _tabAbout;
     private System.Windows.Forms.TableLayoutPanel _statusBar;
     private System.Windows.Forms.Label _statusLeft;
@@ -129,12 +168,14 @@ partial class MainForm
         this._navEncrypt = new RailButton();
         this._navDecrypt = new RailButton();
         this._navArchive = new RailButton();
+        this._navSkill = new RailButton();
         this._navAbout = new RailButton();
         this._railDivider = new System.Windows.Forms.Panel();
         this._tabMain = new System.Windows.Forms.TabControl();
         this._tabEncrypt = new System.Windows.Forms.TabPage();
         this._tabDecrypt = new System.Windows.Forms.TabPage();
         this._tabArchive = new System.Windows.Forms.TabPage();
+        this._tabSkill = new System.Windows.Forms.TabPage();
         this._tabAbout = new System.Windows.Forms.TabPage();
         this._statusBar = new System.Windows.Forms.TableLayoutPanel();
         this._statusLeft = new System.Windows.Forms.Label();
@@ -146,6 +187,7 @@ partial class MainForm
         this._tabEncrypt.SuspendLayout();
         this._tabDecrypt.SuspendLayout();
         this._tabArchive.SuspendLayout();
+        this._tabSkill.SuspendLayout();
         this._tabAbout.SuspendLayout();
         this._statusBar.SuspendLayout();
         this.SuspendLayout();
@@ -170,6 +212,7 @@ partial class MainForm
         this._encExpiryLabel = new System.Windows.Forms.Label();
         this._encExpiry = new System.Windows.Forms.DateTimePicker();
         this._encNeverExpires = new System.Windows.Forms.CheckBox();
+        this._encSfx = new System.Windows.Forms.CheckBox();
         this._encExpiryNote = new System.Windows.Forms.Label();
         this._encBanner = new InlineBanner();
         this._encProgress = new ProgressStrip();
@@ -186,7 +229,7 @@ partial class MainForm
         this._encHint.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
         this._encHint.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
         this._encHint.Location = new System.Drawing.Point(16, 10);
-        this._encHint.Text = "文件在本机完成加密，直接生成 .cfr 容器；不联网、不上传、不保留明文副本。";
+        this._encHint.Text = "文件在本机完成加密；勾选“自包含加密包”生成可双击解包的 .exe，否则生成 .cfr。不联网、不上传。";
         //
         // _encGroup
         //
@@ -206,6 +249,7 @@ partial class MainForm
         this._encGroup.Controls.Add(this._encExpiryLabel);
         this._encGroup.Controls.Add(this._encExpiry);
         this._encGroup.Controls.Add(this._encNeverExpires);
+        this._encGroup.Controls.Add(this._encSfx);
         this._encGroup.Controls.Add(this._encExpiryNote);
         this._encGroup.Location = new System.Drawing.Point(16, 34);
         this._encGroup.Size = new System.Drawing.Size(1008, 328);
@@ -251,6 +295,7 @@ partial class MainForm
         // _encOutput
         //
         this._encOutput.Location = new System.Drawing.Point(100, 96);
+        this._encOutput.Mode = PathPickerMode.Folder;
         this._encOutput.Size = new System.Drawing.Size(840, 28);
         //
         // _encOutputNote
@@ -351,6 +396,16 @@ partial class MainForm
         this._encExpiryNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
         this._encExpiryNote.Location = new System.Drawing.Point(100, 294);
         this._encExpiryNote.Text = "到期后即使密码正确也无法解密";
+        //
+        // _encSfx
+        //
+        this._encSfx.AutoSize = true;
+        this._encSfx.BackColor = System.Drawing.Color.Transparent;
+        this._encSfx.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._encSfx.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._encSfx.Location = new System.Drawing.Point(650, 293);
+        this._encSfx.Text = "生成自包含加密包（.exe）";
+        this._encSfx.CheckedChanged += new System.EventHandler(this.OnEncryptSfxChanged);
         //
         // _encBanner
         //
@@ -881,6 +936,394 @@ partial class MainForm
         this._tabArchive.Size = new System.Drawing.Size(1044, 601);
         this._tabArchive.Text = "打包解包";
         //
+        // Skill 加密页
+        //
+        this._skillHint = new System.Windows.Forms.Label();
+        this._skillModeLabel = new System.Windows.Forms.Label();
+        this._skillPackOption = new System.Windows.Forms.RadioButton();
+        this._skillUnpackOption = new System.Windows.Forms.RadioButton();
+        this._skillPackGroup = new GroupPanel();
+        this._skillSourceLabel = new System.Windows.Forms.Label();
+        this._skillSourceFolder = new PathPicker();
+        this._skillSourceNote = new System.Windows.Forms.Label();
+        this._skillPackOutputLabel = new System.Windows.Forms.Label();
+        this._skillPackOutput = new PathPicker();
+        this._skillPackOutputNote = new System.Windows.Forms.Label();
+        this._skillPackPasswordLabel = new System.Windows.Forms.Label();
+        this._skillPackPassword = new FlatTextBox();
+        this._skillPackShowPassword = new System.Windows.Forms.CheckBox();
+        this._skillPackPasswordNote = new System.Windows.Forms.Label();
+        this._skillPackConfirmLabel = new System.Windows.Forms.Label();
+        this._skillPackConfirm = new FlatTextBox();
+        this._skillPackConfirmNote = new System.Windows.Forms.Label();
+        this._skillUnpackGroup = new GroupPanel();
+        this._skillPackageLabel = new System.Windows.Forms.Label();
+        this._skillPackageFile = new PathPicker();
+        this._skillPackageNote = new System.Windows.Forms.Label();
+        this._skillUnpackOutputLabel = new System.Windows.Forms.Label();
+        this._skillUnpackOutput = new PathPicker();
+        this._skillUnpackOutputNote = new System.Windows.Forms.Label();
+        this._skillUnpackPasswordLabel = new System.Windows.Forms.Label();
+        this._skillUnpackPassword = new FlatTextBox();
+        this._skillUnpackShowPassword = new System.Windows.Forms.CheckBox();
+        this._skillUnpackPasswordNote = new System.Windows.Forms.Label();
+        this._skillOverwrite = new System.Windows.Forms.CheckBox();
+        this._skillBanner = new InlineBanner();
+        this._skillProgress = new ProgressStrip();
+        this._skillMeta = new System.Windows.Forms.Label();
+        this._skillClear = new FlatButton();
+        this._skillCancel = new FlatButton();
+        this._skillPrimary = new FlatButton();
+        this._skillPackGroup.SuspendLayout();
+        this._skillUnpackGroup.SuspendLayout();
+        //
+        // _skillHint
+        //
+        this._skillHint.AutoSize = true;
+        this._skillHint.BackColor = System.Drawing.Color.Transparent;
+        this._skillHint.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillHint.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillHint.Location = new System.Drawing.Point(16, 10);
+        this._skillHint.Text = "把 Skill 目录加密成标准 Skill zip：AI 导入后按引导向用户索取密码，再用附带的解密器释放真实 Skill。";
+        //
+        // _skillModeLabel
+        //
+        this._skillModeLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillModeLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillModeLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillModeLabel.Location = new System.Drawing.Point(16, 40);
+        this._skillModeLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillModeLabel.Text = "操作";
+        this._skillModeLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillPackOption
+        //
+        this._skillPackOption.AutoSize = true;
+        this._skillPackOption.Checked = true;
+        this._skillPackOption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackOption.Location = new System.Drawing.Point(116, 39);
+        this._skillPackOption.Text = "加密 Skill";
+        this._skillPackOption.UseVisualStyleBackColor = true;
+        this._skillPackOption.CheckedChanged += new System.EventHandler(this.OnSkillModeChanged);
+        //
+        // _skillUnpackOption
+        //
+        this._skillUnpackOption.AutoSize = true;
+        this._skillUnpackOption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillUnpackOption.Location = new System.Drawing.Point(224, 39);
+        this._skillUnpackOption.Text = "解开 Skill 包";
+        this._skillUnpackOption.UseVisualStyleBackColor = true;
+        this._skillUnpackOption.CheckedChanged += new System.EventHandler(this.OnSkillModeChanged);
+        //
+        // _skillPackGroup
+        //
+        this._skillPackGroup.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._skillPackGroup.Controls.Add(this._skillSourceLabel);
+        this._skillPackGroup.Controls.Add(this._skillSourceFolder);
+        this._skillPackGroup.Controls.Add(this._skillSourceNote);
+        this._skillPackGroup.Controls.Add(this._skillPackOutputLabel);
+        this._skillPackGroup.Controls.Add(this._skillPackOutput);
+        this._skillPackGroup.Controls.Add(this._skillPackOutputNote);
+        this._skillPackGroup.Controls.Add(this._skillPackPasswordLabel);
+        this._skillPackGroup.Controls.Add(this._skillPackPassword);
+        this._skillPackGroup.Controls.Add(this._skillPackShowPassword);
+        this._skillPackGroup.Controls.Add(this._skillPackPasswordNote);
+        this._skillPackGroup.Controls.Add(this._skillPackConfirmLabel);
+        this._skillPackGroup.Controls.Add(this._skillPackConfirm);
+        this._skillPackGroup.Controls.Add(this._skillPackConfirmNote);
+        this._skillPackGroup.Location = new System.Drawing.Point(16, 84);
+        this._skillPackGroup.Size = new System.Drawing.Size(1008, 272);
+        this._skillPackGroup.Title = "Skill 加密设置";
+        //
+        // _skillSourceLabel
+        //
+        this._skillSourceLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillSourceLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillSourceLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillSourceLabel.Location = new System.Drawing.Point(0, 44);
+        this._skillSourceLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillSourceLabel.Text = "Skill 目录";
+        this._skillSourceLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillSourceFolder
+        //
+        this._skillSourceFolder.Location = new System.Drawing.Point(100, 40);
+        this._skillSourceFolder.Mode = PathPickerMode.Folder;
+        this._skillSourceFolder.Size = new System.Drawing.Size(840, 28);
+        this._skillSourceFolder.PathsChanged += new System.EventHandler(this.OnSkillSourceChanged);
+        //
+        // _skillSourceNote
+        //
+        this._skillSourceNote.AutoSize = true;
+        this._skillSourceNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillSourceNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillSourceNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillSourceNote.Location = new System.Drawing.Point(100, 70);
+        this._skillSourceNote.Text = "目录根下必须有 SKILL.md；整个目录会封进加密包";
+        //
+        // _skillPackOutputLabel
+        //
+        this._skillPackOutputLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackOutputLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackOutputLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillPackOutputLabel.Location = new System.Drawing.Point(0, 100);
+        this._skillPackOutputLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillPackOutputLabel.Text = "输出目录";
+        this._skillPackOutputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillPackOutput
+        //
+        this._skillPackOutput.Location = new System.Drawing.Point(100, 96);
+        this._skillPackOutput.Mode = PathPickerMode.Folder;
+        this._skillPackOutput.Size = new System.Drawing.Size(840, 28);
+        //
+        // _skillPackOutputNote
+        //
+        this._skillPackOutputNote.AutoSize = true;
+        this._skillPackOutputNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackOutputNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillPackOutputNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillPackOutputNote.Location = new System.Drawing.Point(100, 126);
+        this._skillPackOutputNote.Text = "输出标准 Skill zip：<Skill 目录名>-locked.zip";
+        //
+        // _skillPackPasswordLabel
+        //
+        this._skillPackPasswordLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackPasswordLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackPasswordLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillPackPasswordLabel.Location = new System.Drawing.Point(0, 156);
+        this._skillPackPasswordLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillPackPasswordLabel.Text = "密码";
+        this._skillPackPasswordLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillPackPassword
+        //
+        this._skillPackPassword.Location = new System.Drawing.Point(100, 152);
+        this._skillPackPassword.PlaceholderText = "至少 8 位";
+        this._skillPackPassword.Size = new System.Drawing.Size(700, 28);
+        this._skillPackPassword.UseSystemPasswordChar = true;
+        //
+        // _skillPackShowPassword
+        //
+        this._skillPackShowPassword.AutoSize = true;
+        this._skillPackShowPassword.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackShowPassword.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackShowPassword.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillPackShowPassword.Location = new System.Drawing.Point(812, 157);
+        this._skillPackShowPassword.Text = "显示";
+        this._skillPackShowPassword.CheckedChanged += new System.EventHandler(this.OnSkillPackShowPasswordChanged);
+        //
+        // _skillPackPasswordNote
+        //
+        this._skillPackPasswordNote.AutoSize = true;
+        this._skillPackPasswordNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackPasswordNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillPackPasswordNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillPackPasswordNote.Location = new System.Drawing.Point(100, 182);
+        this._skillPackPasswordNote.Text = "AI 激活加密 Skill 时会向使用者索取这个密码";
+        //
+        // _skillPackConfirmLabel
+        //
+        this._skillPackConfirmLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackConfirmLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackConfirmLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillPackConfirmLabel.Location = new System.Drawing.Point(0, 212);
+        this._skillPackConfirmLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillPackConfirmLabel.Text = "确认密码";
+        this._skillPackConfirmLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillPackConfirm
+        //
+        this._skillPackConfirm.Location = new System.Drawing.Point(100, 208);
+        this._skillPackConfirm.PlaceholderText = "再次输入密码";
+        this._skillPackConfirm.Size = new System.Drawing.Size(700, 28);
+        this._skillPackConfirm.UseSystemPasswordChar = true;
+        //
+        // _skillPackConfirmNote
+        //
+        this._skillPackConfirmNote.AutoSize = true;
+        this._skillPackConfirmNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackConfirmNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillPackConfirmNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillPackConfirmNote.Location = new System.Drawing.Point(100, 238);
+        this._skillPackConfirmNote.Text = "两次输入必须一致；密码不会写入 Skill 包本身";
+        //
+        // _skillUnpackGroup
+        //
+        this._skillUnpackGroup.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._skillUnpackGroup.Controls.Add(this._skillPackageLabel);
+        this._skillUnpackGroup.Controls.Add(this._skillPackageFile);
+        this._skillUnpackGroup.Controls.Add(this._skillPackageNote);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackOutputLabel);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackOutput);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackOutputNote);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackPasswordLabel);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackPassword);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackShowPassword);
+        this._skillUnpackGroup.Controls.Add(this._skillUnpackPasswordNote);
+        this._skillUnpackGroup.Controls.Add(this._skillOverwrite);
+        this._skillUnpackGroup.Location = new System.Drawing.Point(16, 84);
+        this._skillUnpackGroup.Size = new System.Drawing.Size(1008, 272);
+        this._skillUnpackGroup.Title = "解开 Skill 包设置";
+        this._skillUnpackGroup.Visible = false;
+        //
+        // _skillPackageLabel
+        //
+        this._skillPackageLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackageLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillPackageLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillPackageLabel.Location = new System.Drawing.Point(0, 44);
+        this._skillPackageLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillPackageLabel.Text = "加密 Skill 包";
+        this._skillPackageLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillPackageFile
+        //
+        this._skillPackageFile.Location = new System.Drawing.Point(100, 40);
+        this._skillPackageFile.Mode = PathPickerMode.OpenSkillPackage;
+        this._skillPackageFile.Size = new System.Drawing.Size(840, 28);
+        this._skillPackageFile.PathsChanged += new System.EventHandler(this.OnSkillPackageChanged);
+        //
+        // _skillPackageNote
+        //
+        this._skillPackageNote.AutoSize = true;
+        this._skillPackageNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillPackageNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillPackageNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillPackageNote.Location = new System.Drawing.Point(100, 70);
+        this._skillPackageNote.Text = "外层是标准 Skill zip：SKILL.md + scripts/unlock.ps1 + payload.cfr";
+        //
+        // _skillUnpackOutputLabel
+        //
+        this._skillUnpackOutputLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillUnpackOutputLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillUnpackOutputLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillUnpackOutputLabel.Location = new System.Drawing.Point(0, 100);
+        this._skillUnpackOutputLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillUnpackOutputLabel.Text = "输出目录";
+        this._skillUnpackOutputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillUnpackOutput
+        //
+        this._skillUnpackOutput.Location = new System.Drawing.Point(100, 96);
+        this._skillUnpackOutput.Mode = PathPickerMode.Folder;
+        this._skillUnpackOutput.Size = new System.Drawing.Size(840, 28);
+        //
+        // _skillUnpackOutputNote
+        //
+        this._skillUnpackOutputNote.AutoSize = true;
+        this._skillUnpackOutputNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillUnpackOutputNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillUnpackOutputNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillUnpackOutputNote.Location = new System.Drawing.Point(100, 126);
+        this._skillUnpackOutputNote.Text = "真实 Skill 会释放到这个目录（建议选空目录）";
+        //
+        // _skillUnpackPasswordLabel
+        //
+        this._skillUnpackPasswordLabel.BackColor = System.Drawing.Color.Transparent;
+        this._skillUnpackPasswordLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillUnpackPasswordLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillUnpackPasswordLabel.Location = new System.Drawing.Point(0, 156);
+        this._skillUnpackPasswordLabel.Size = new System.Drawing.Size(92, 20);
+        this._skillUnpackPasswordLabel.Text = "密码";
+        this._skillUnpackPasswordLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _skillUnpackPassword
+        //
+        this._skillUnpackPassword.Location = new System.Drawing.Point(100, 152);
+        this._skillUnpackPassword.PlaceholderText = "加密 Skill 时设置的密码";
+        this._skillUnpackPassword.Size = new System.Drawing.Size(700, 28);
+        this._skillUnpackPassword.UseSystemPasswordChar = true;
+        //
+        // _skillUnpackShowPassword
+        //
+        this._skillUnpackShowPassword.AutoSize = true;
+        this._skillUnpackShowPassword.BackColor = System.Drawing.Color.Transparent;
+        this._skillUnpackShowPassword.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillUnpackShowPassword.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillUnpackShowPassword.Location = new System.Drawing.Point(812, 157);
+        this._skillUnpackShowPassword.Text = "显示";
+        this._skillUnpackShowPassword.CheckedChanged += new System.EventHandler(this.OnSkillUnpackShowPasswordChanged);
+        //
+        // _skillUnpackPasswordNote
+        //
+        this._skillUnpackPasswordNote.AutoSize = true;
+        this._skillUnpackPasswordNote.BackColor = System.Drawing.Color.Transparent;
+        this._skillUnpackPasswordNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillUnpackPasswordNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillUnpackPasswordNote.Location = new System.Drawing.Point(100, 182);
+        this._skillUnpackPasswordNote.Text = "输入加密 Skill 时设置的密码";
+        //
+        // _skillOverwrite
+        //
+        this._skillOverwrite.AutoSize = true;
+        this._skillOverwrite.BackColor = System.Drawing.Color.Transparent;
+        this._skillOverwrite.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._skillOverwrite.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._skillOverwrite.Location = new System.Drawing.Point(100, 208);
+        this._skillOverwrite.Text = "允许写入非空目录并覆盖同名文件（默认要求空目录）";
+        //
+        // _skillBanner
+        //
+        this._skillBanner.Location = new System.Drawing.Point(16, 404);
+        this._skillBanner.Size = new System.Drawing.Size(1008, 44);
+        //
+        // _skillProgress
+        //
+        this._skillProgress.Location = new System.Drawing.Point(16, 450);
+        this._skillProgress.Size = new System.Drawing.Size(1008, 40);
+        //
+        // _skillMeta
+        //
+        this._skillMeta.AutoSize = true;
+        this._skillMeta.BackColor = System.Drawing.Color.Transparent;
+        this._skillMeta.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._skillMeta.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._skillMeta.Location = new System.Drawing.Point(16, 374);
+        this._skillMeta.Text = "Skill 规范 zip · 引导 SKILL.md · 内置解密器 · AES-256";
+        //
+        // _skillClear
+        //
+        this._skillClear.Location = new System.Drawing.Point(764, 368);
+        this._skillClear.Size = new System.Drawing.Size(64, 28);
+        this._skillClear.Text = "清空";
+        this._skillClear.Click += new System.EventHandler(this.OnSkillClearClick);
+        //
+        // _skillCancel
+        //
+        this._skillCancel.Enabled = false;
+        this._skillCancel.Location = new System.Drawing.Point(836, 368);
+        this._skillCancel.Size = new System.Drawing.Size(76, 28);
+        this._skillCancel.Text = "取消";
+        this._skillCancel.Click += new System.EventHandler(this.OnSkillCancelClick);
+        //
+        // _skillPrimary
+        //
+        this._skillPrimary.Location = new System.Drawing.Point(920, 368);
+        this._skillPrimary.Size = new System.Drawing.Size(104, 28);
+        this._skillPrimary.Text = "加密 Skill";
+        this._skillPrimary.Variant = ButtonVariant.Primary;
+        this._skillPrimary.Click += new System.EventHandler(this.OnSkillClick);
+        this._tabSkill.SuspendLayout();
+        this._tabSkill.Controls.Add(this._skillHint);
+        this._tabSkill.Controls.Add(this._skillModeLabel);
+        this._tabSkill.Controls.Add(this._skillPackOption);
+        this._tabSkill.Controls.Add(this._skillUnpackOption);
+        this._tabSkill.Controls.Add(this._skillPackGroup);
+        this._tabSkill.Controls.Add(this._skillUnpackGroup);
+        this._tabSkill.Controls.Add(this._skillBanner);
+        this._tabSkill.Controls.Add(this._skillProgress);
+        this._tabSkill.Controls.Add(this._skillMeta);
+        this._tabSkill.Controls.Add(this._skillClear);
+        this._tabSkill.Controls.Add(this._skillCancel);
+        this._tabSkill.Controls.Add(this._skillPrimary);
+        this._tabSkill.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._tabSkill.Location = new System.Drawing.Point(136, 4);
+        this._tabSkill.Name = "tabSkill";
+        this._tabSkill.Padding = new System.Windows.Forms.Padding(0);
+        this._tabSkill.Size = new System.Drawing.Size(1044, 601);
+        this._tabSkill.Text = "Skill 加密";
+        //
         // 关于页
         //
         this._abtIcon = new System.Windows.Forms.PictureBox();
@@ -930,7 +1373,7 @@ partial class MainForm
         this._abtVersion.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
         this._abtVersion.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
         this._abtVersion.Location = new System.Drawing.Point(72, 42);
-        this._abtVersion.Text = "版本 1.2.0 · 2026 年 12 月 25 日 发布 · 免费使用";
+        this._abtVersion.Text = "版本 1.2.1 · 2026 年 12 月 25 日 发布 · 免费使用";
         //
         // _abtIntroFirst
         //
@@ -1003,7 +1446,7 @@ partial class MainForm
         this._abtVersionValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._abtVersionValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
         this._abtVersionValue.Location = new System.Drawing.Point(100, 92);
-        this._abtVersionValue.Text = "1.2.0（2026 年 12 月 25 日 发布）";
+        this._abtVersionValue.Text = "1.2.1（2026 年 12 月 25 日 发布）";
         //
         // _abtDistributionLabel
         //
@@ -1131,12 +1574,15 @@ partial class MainForm
         this._railNav.Controls.Add(this._navEncrypt, 0, 1);
         this._railNav.Controls.Add(this._navDecrypt, 0, 3);
         this._railNav.Controls.Add(this._navArchive, 0, 5);
-        this._railNav.Controls.Add(this._navAbout, 0, 7);
+        this._railNav.Controls.Add(this._navSkill, 0, 7);
+        this._railNav.Controls.Add(this._navAbout, 0, 9);
         this._railNav.Dock = System.Windows.Forms.DockStyle.Fill;
         this._railNav.Margin = new System.Windows.Forms.Padding(0);
         this._railNav.Name = "_railNav";
-        this._railNav.RowCount = 9;
+        this._railNav.RowCount = 11;
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
+        this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
+        this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 4F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 4F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
@@ -1193,13 +1639,25 @@ partial class MainForm
         this._navArchive.Click += new System.EventHandler(this.OnNavArchiveClick);
 
         //
+        // _navSkill
+        //
+        this._navSkill.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._navSkill.Name = "_navSkill";
+        this._navSkill.Dock = System.Windows.Forms.DockStyle.Fill;
+        this._navSkill.Margin = new System.Windows.Forms.Padding(12, 0, 12, 0);
+        this._navSkill.TabIndex = 3;
+        this._navSkill.TabStop = false;
+        this._navSkill.Text = "Skill 加密";
+        this._navSkill.Click += new System.EventHandler(this.OnNavSkillClick);
+
+        //
         // _navAbout
         //
         this._navAbout.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._navAbout.Name = "_navAbout";
         this._navAbout.Dock = System.Windows.Forms.DockStyle.Fill;
         this._navAbout.Margin = new System.Windows.Forms.Padding(12, 0, 12, 0);
-        this._navAbout.TabIndex = 3;
+        this._navAbout.TabIndex = 4;
         this._navAbout.TabStop = false;
         this._navAbout.Text = "关于";
         this._navAbout.Click += new System.EventHandler(this.OnNavAboutClick);
@@ -1211,6 +1669,7 @@ partial class MainForm
         this._tabMain.Controls.Add(this._tabEncrypt);
         this._tabMain.Controls.Add(this._tabDecrypt);
         this._tabMain.Controls.Add(this._tabArchive);
+        this._tabMain.Controls.Add(this._tabSkill);
         this._tabMain.Controls.Add(this._tabAbout);
         this._tabMain.Dock = System.Windows.Forms.DockStyle.Fill;
         this._tabMain.ItemSize = new System.Drawing.Size(1, 1);
@@ -1291,6 +1750,8 @@ partial class MainForm
         this._tabAbout.PerformLayout();
         this._tabArchive.ResumeLayout(false);
         this._tabArchive.PerformLayout();
+        this._tabSkill.ResumeLayout(false);
+        this._tabSkill.PerformLayout();
         this._tabDecrypt.ResumeLayout(false);
         this._tabDecrypt.PerformLayout();
         this._tabEncrypt.ResumeLayout(false);
@@ -1301,6 +1762,10 @@ partial class MainForm
         this._arcCompressGroup.PerformLayout();
         this._arcDecompressGroup.ResumeLayout(false);
         this._arcDecompressGroup.PerformLayout();
+        this._skillPackGroup.ResumeLayout(false);
+        this._skillPackGroup.PerformLayout();
+        this._skillUnpackGroup.ResumeLayout(false);
+        this._skillUnpackGroup.PerformLayout();
         this._decGroup.ResumeLayout(false);
         this._decGroup.PerformLayout();
         this._encGroup.ResumeLayout(false);

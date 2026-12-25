@@ -11,6 +11,9 @@ public enum PathPickerMode
     /// <summary>ZIP 压缩包。</summary>
     OpenArchive,
 
+    /// <summary>加密 Skill 包：外层同样是 Skill 规范的标准 zip。</summary>
+    OpenSkillPackage,
+
     /// <summary>文件夹。</summary>
     Folder,
 }
@@ -31,6 +34,9 @@ public sealed class PathPicker : UserControl
 
     /// <summary>打包解包页过滤器。</summary>
     private const string ArchiveFilter = "ZIP 压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*";
+
+    /// <summary>加密 Skill 包过滤器。</summary>
+    private const string SkillPackageFilter = "加密 Skill 包 (*.zip)|*.zip|所有文件 (*.*)|*.*";
 
     private readonly FlatTextBox _box = new();
     private readonly FlatButton _browse;
@@ -179,12 +185,14 @@ public sealed class PathPicker : UserControl
             Title = Mode switch
             {
                 PathPickerMode.OpenArchive => "选择 ZIP 压缩包",
+                PathPickerMode.OpenSkillPackage => "选择加密 Skill 包",
                 PathPickerMode.OpenCoffer => "选择 .cfr 文件",
                 _ => "选择文件",
             },
             Filter = Mode switch
             {
                 PathPickerMode.OpenArchive => ArchiveFilter,
+                PathPickerMode.OpenSkillPackage => SkillPackageFilter,
                 PathPickerMode.OpenCoffer => CofferFilter,
                 _ => DocumentsFilter,
             },
@@ -249,7 +257,8 @@ public sealed class PathPicker : UserControl
             }
             else if (File.Exists(path))
             {
-                if (Mode != PathPickerMode.OpenArchive ||
+                if (Mode != PathPickerMode.OpenArchive &&
+                    Mode != PathPickerMode.OpenSkillPackage ||
                     path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     result.Add(path);

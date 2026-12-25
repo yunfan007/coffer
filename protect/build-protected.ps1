@@ -7,7 +7,7 @@
 1. 以框架依赖方式发布 Coffer.dll；
 2. 随机生成 5 段密钥片，拼合后 SHA-256 得到 32 字节密钥，用 AES-256-CBC 加密 Coffer.dll；
 3. 密钥片逐字节混淆后写入 KeyShards.cs，密文写入 payload.bin，明文哈希写入 Integrity.cs；
-4. 发布 protect\Coffer.Protected 为自包含单文件 exe，默认复制到 ..\发行版\Coffer-1.2.0-protected-win-x64.exe。
+4. 发布 protect\Coffer.Protected 为自包含单文件 exe，默认复制到 ..\发行版\Coffer-1.2.1-protected-win-x64.exe。
 
 .EXAMPLE
 pwsh -NoProfile -File protect\build-protected.ps1
@@ -22,7 +22,7 @@ $protectDir = $PSScriptRoot
 $root = Split-Path -Parent $protectDir
 $loaderDir = Join-Path $protectDir 'Coffer.Protected'
 if ([string]::IsNullOrWhiteSpace($Output)) {
-    $Output = Join-Path $root '..\发行版\Coffer-1.2.0-protected-win-x64.exe'
+    $Output = Join-Path $root '..\发行版\Coffer-1.2.1-protected-win-x64.exe'
 }
 $Output = [IO.Path]::GetFullPath($Output)
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('coffer-protect-' + [Guid]::NewGuid().ToString('N'))

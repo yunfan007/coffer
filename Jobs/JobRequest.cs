@@ -2,6 +2,7 @@ using Coffer.Core.Abstractions;
 using Coffer.Core.Results;
 using Coffer.Core.Services;
 using Coffer.Core.Time;
+using Coffer.Features;
 
 namespace Coffer.Jobs;
 
@@ -63,4 +64,57 @@ public sealed record DecompressJob(DecompressRequest Request) : JobRequest
 
     internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
         => context.Zip.Decompress(Request, progress, cancellationToken);
+}
+
+/// <summary>把一组输入封装成可双击的自包含加密包（.exe）。</summary>
+public sealed record SfxJob(
+    IReadOnlyList<string> Inputs,
+    string OutputExe,
+    string Password,
+    DateTime ExpiresAt,
+    bool NeverExpires,
+    bool Overwrite = false) : JobRequest
+{
+    public override string Kind => "加密包";
+
+    public override string DisplayName => Path.GetFileName(OutputExe);
+
+    internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
+        => SfxBuilder.Create(Inputs, OutputExe, Password, ExpiresAt, NeverExpires, Overwrite, progress, cancellationToken);
+}
+
+/// <summary>把 Skill 目录封成带引导与解密器的加密 zip。</summary>
+public sealed record SkillPackJob(
+    string SkillDirectory,
+    string OutputZip,
+    string Password,
+    bool Overwrite = false) : JobRequest
+{
+    public override string Kind => "Skill 加密";
+
+    public override string DisplayName => new DirectoryInfo(SkillDirectory).Name;
+
+    internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return SkillPackager.Pack(SkillDirectory, OutputZip, Password, Overwrite);
+    }
+}
+
+/// <summary>解开加密 Skill 包，释放真实 Skill 目录。</summary>
+public sealed record SkillUnpackJob(
+    string PackageZip,
+    string Password,
+    string OutputDirectory,
+    bool Overwrite = false) : JobRequest
+{
+    public override string Kind => "Skill 解密";
+
+    public override string DisplayName => Path.GetFileName(PackageZip);
+
+    internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return SkillPackager.Unpack(PackageZip, Password, OutputDirectory, Overwrite);
+    }
 }

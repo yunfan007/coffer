@@ -114,6 +114,12 @@ public sealed class AppSettings
 
     public string? LastArchiveOutput { get; set; }
 
+    public string? LastSkillSource { get; set; }
+
+    public string? LastSkillPackage { get; set; }
+
+    public string? LastSkillOutput { get; set; }
+
     public bool OverwriteExisting { get; set; }
 
     public bool NeverExpires { get; set; }
