@@ -22,6 +22,19 @@
     <Copyright>© 2026 Dfrisc 俱乐部</Copyright>
   </PropertyGroup>
 
+  <!-- 让 VS 把 MainForm 识别成 WinForms 窗体：显示窗体图标、双击进入可视化设计器、嵌套 Designer.cs -->
+  <ItemGroup>
+    <Compile Update="MainForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="MainForm.Designer.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="MainForm.resx">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <ItemGroup>
     <!-- 窗口左上角要用自己的图标，从程序集里取，不依赖 exe 资源 -->
     <EmbeddedResource Include="icon.ico" LogicalName="Coffer.icon.ico" />

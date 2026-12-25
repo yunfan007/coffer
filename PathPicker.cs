@@ -96,6 +96,7 @@ public sealed class PathPicker : UserControl
 
     public event EventHandler? PathsChanged;
 
+    [System.ComponentModel.DefaultValue(PathPickerMode.OpenDocuments)]
     public PathPickerMode Mode
     {
         get => _mode;
@@ -108,6 +109,7 @@ public sealed class PathPicker : UserControl
         }
     }
 
+    [System.ComponentModel.DefaultValue(false)]
     public bool Multiselect { get; set; }
 
     public IReadOnlyList<string> Paths => _paths;

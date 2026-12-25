@@ -54,18 +54,21 @@ public sealed class FlatTextBox : Panel
     public TextBox Input => _input;
 
     [System.Diagnostics.CodeAnalysis.AllowNull]
+    [System.ComponentModel.DefaultValue("")]
     public override string Text
     {
         get => _input.Text;
         set => _input.Text = value ?? string.Empty;
     }
 
+    [System.ComponentModel.DefaultValue("")]
     public string PlaceholderText
     {
         get => _input.PlaceholderText;
         set => _input.PlaceholderText = value;
     }
 
+    [System.ComponentModel.DefaultValue(false)]
     public bool ReadOnly
     {
         get => _input.ReadOnly;
@@ -76,12 +79,14 @@ public sealed class FlatTextBox : Panel
         }
     }
 
+    [System.ComponentModel.DefaultValue(false)]
     public bool UseSystemPasswordChar
     {
         get => _input.UseSystemPasswordChar;
         set => _input.UseSystemPasswordChar = value;
     }
 
+    [System.ComponentModel.DefaultValue(false)]
     public bool IsError
     {
         get => _isError;

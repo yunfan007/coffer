@@ -14,7 +14,12 @@ public sealed class FlatButton : Control
     private bool _hover;
     private bool _pressed;
 
-    public FlatButton(string text = "")
+    public FlatButton()
+        : this(string.Empty)
+    {
+    }
+
+    public FlatButton(string text)
     {
         SetStyle(
             ControlStyles.UserPaint |
@@ -34,6 +39,7 @@ public sealed class FlatButton : Control
         AccessibleRole = AccessibleRole.PushButton;
     }
 
+    [System.ComponentModel.DefaultValue(ButtonVariant.Secondary)]
     public ButtonVariant Variant { get; set; } = ButtonVariant.Secondary;
 
     public override Size GetPreferredSize(Size proposedSize)
@@ -44,6 +50,12 @@ public sealed class FlatButton : Control
 
     protected override bool IsInputKey(Keys keyData)
         => keyData is Keys.Space or Keys.Enter || base.IsInputKey(keyData);
+
+    protected override void OnTextChanged(EventArgs e)
+    {
+        base.OnTextChanged(e);
+        Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

@@ -22,6 +22,7 @@ public sealed class GroupPanel : Panel
         Size = new Size(1008, 200);
     }
 
+    [System.ComponentModel.DefaultValue("")]
     public string Title
     {
         get => _title;

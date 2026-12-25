@@ -4,7 +4,7 @@ namespace Coffer;
 /// 侧栏里的一项：深色底上用一条左侧主色竖条标识当前页，悬停略提亮，
 /// 摆在哪、多大、写什么字都在设计器里定。
 /// </summary>
-internal sealed class RailButton : Control
+public sealed class RailButton : Control
 {
     private bool _selected;
     private bool _hover;
