@@ -10,7 +10,7 @@ Windows 上的本地文件加密小工具。双击就能开，不装服务、不
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0B1026)
 ![dotnet](https://img.shields.io/badge/.NET-8%20Desktop-512BD4)
-![version](https://img.shields.io/badge/version-1.2.1-1A4FBA)
+![version](https://img.shields.io/badge/version-1.2.2-1A4FBA)
 ![license](https://img.shields.io/badge/license-DOCA%201.0-lightgrey)
 
 </div>
@@ -34,7 +34,7 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 - **写到一半断电，不会留下半截废文件**。先写 `.cfrpart` 临时文件，长度、校验值、填充全部对上了才替换正式文件；中途失败或取消，临时文件直接删掉。
 - **出错的时候说人话**。"密码不对""文件被改过""已经过期""磁盘空间不够"，分得清清楚楚，而不是一句"操作失败"。
 
-## 左侧五个页签
+## 左侧六个页签
 
 ### 加密
 
@@ -60,11 +60,25 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 把整个 Skill 目录加密成标准 Skill zip：外层带引导 `SKILL.md` 和自带解密器 `scripts/unlock.ps1`。AI 导入后按引导向用户索取密码，再解开真实 Skill。也可以在这里输入密码，直接解开收到的加密 Skill 包。
 
+### 程序保护
+
+<img src="docs/screenshots/05-protect.png" width="720">
+
+Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `.exe`，选输出目录，点“生成保护版”，得到 `<原名>-protected.exe`。原程序用 AES-256-CBC 加密后与原生加载器拼接，主密钥拆成 5 段随机分片、异或混淆后存入尾部清单，并附 HMAC-SHA256 完整性校验；运行时加载器解密到 `%TEMP%\CofferProtect` 启动原程序，等待退出后删除临时文件。全程不需要输入密码，主要用来提高静态分析与直接反编译的门槛。
+
+只支持单文件 `.exe`（图形界面或控制台），不封装 DLL，也不包含同目录的配置/数据文件；需要外部依赖的程序请先做成单文件版本。这是轻量保护壳，不能替代真正的访问控制。
+
 ### 关于
 
-<img src="docs/screenshots/05-about.png" width="720">
+<img src="docs/screenshots/06-about.png" width="720">
 
 版本、发行方式、用了哪些开源组件。里面还有一个"校准时间源"按钮，好奇的话可以点一下，看看你电脑的时钟准不准。
+
+## 1.2.2 新增
+
+- **Coffer 提供程序加密保护**：新增“程序保护”页（快捷键 `Ctrl+5`）与命令行 `coffer protect <程序.exe> -o <输出.exe> [--overwrite]`，可给任意单文件 Windows exe 生成保护版；密钥分段混淆储存、免密码，运行时由原生加载器临时解密并在退出后清理。
+- 输出目录默认跟随待保护程序所在目录，同名保护版默认自动编号，也可勾选覆盖；图形界面与 CLI 都支持。
+- 同时保留 `protect\build-protected.ps1`，用于给 Coffer 自身构建程序保护版。
 
 ## 1.2.1 修复
 
@@ -73,9 +87,9 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 ## 新增功能（1.2.0 起）
 
-- **命令行 CLI**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `skill-pack` / `skill-unpack`，`--help` 查看完整用法。
+- **命令行 CLI**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `protect` / `skill-pack` / `skill-unpack`，`--help` 查看完整用法。
 - **自包含加密包（SFX）**：界面上勾选“生成自包含加密包（.exe）”，或 `coffer sfx` 生成单个 exe，双击输入密码就能解出，对方不用装 Coffer。
-- **程序加密保护**：`protect\build-protected.ps1` 生成程序集加密 + 分段密钥 + 内存加载的保护版，提高静态分析门槛。
+- **程序加密保护**：1.2.2 起在“程序保护”页或 `coffer protect` 中直接给单文件 exe 加壳；`protect\build-protected.ps1` 则用于给 Coffer 自己生成程序集加密 + 分段密钥 + 内存加载的保护版。
 - **Skill 加密**：界面的“Skill 加密”页或 `coffer skill-pack` 把 Skill 打成带引导 `SKILL.md`、自带解密器和密文负载的标准 zip，AI 导入后先向用户要密码再解锁真实 Skill。
 
 详细用法见 [docs/高级功能.md](docs/高级功能.md)。
@@ -84,8 +98,8 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 到 [Releases](https://github.com/yunfan007/coffer/releases/latest) 下载：
 
-- `Coffer-1.2.1-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
-- `Coffer-1.2.1-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
+- `Coffer-1.2.2-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
+- `Coffer-1.2.2-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
 
 程序没有安装包，双击即用。
 
@@ -105,9 +119,9 @@ dotnet publish Coffer.csproj -c Release -r win-x64
 
 产物是一个 `Coffer.exe`，位置在 `bin\Release\net8.0-windows\win-x64\publish\`。
 
-需要程序保护版时再运行 `pwsh -NoProfile -File protect\build-protected.ps1`；修改过 `protect\SfxStub.cs` 时先按文件顶部注释用 .NET Framework 的 `csc.exe` 重新编译 `Resources\sfx-stub.exe`。
+需要程序保护版时再运行 `pwsh -NoProfile -File protect\build-protected.ps1`。`Resources\protect-stub-gui.exe` 与 `Resources\protect-stub-console.exe` 是“程序保护”用的原生加载器，源码在 `protect\ProtectStub.c`；修改后用 MinGW-w64 gcc 重新编译（GUI 版加 `-mwindows`，控制台版加 `-mconsole -DCOFFER_CONSOLE`，两者都需 `-municode` 并链接 `-lbcrypt -luser32`）。`Resources\sfx-stub.exe` 对应 `protect\SfxStub.cs`，修改后按文件顶部注释用 .NET Framework 的 `csc.exe` 重新编译。
 
-界面就是一个窗体：左边一列竖直居中的页签，五页的控件都摆在 `MainForm.Designer.cs` 的 TabPage 上，位置是设计器里拖出来的坐标，按钮点击、勾选变化这些事件也在那儿挂好，`MainForm.cs` 里只剩"点下去之后做什么"。用 Visual Studio 打开 `Coffer.sln`，双击 `MainForm.cs` 就能直接在设计器里看和改。
+界面就是一个窗体：左边一列竖直居中的页签，六页的控件都摆在 `MainForm.Designer.cs` 的 TabPage 上，位置是设计器里拖出来的坐标，按钮点击、勾选变化这些事件也在那儿挂好，`MainForm.cs` 里只剩"点下去之后做什么"。用 Visual Studio 打开 `Coffer.sln`，双击 `MainForm.cs` 就能直接在设计器里看和改。
 
 1.2.0 起采用浅灰蓝画布 + 白色卡片 + 深色侧栏（品牌区与底部版本信息矢量绘制），主色为蓝色；分组框标题压在上边框上，按钮和输入框仍是直角加 1px 描边——没有阴影、圆角卡片和胶囊按钮。配色统一收在 `Theme.cs`，自绘控件全部取这里的令牌。
 
@@ -153,12 +167,12 @@ Coffer.sln
 Coffer.csproj
 Program.cs            程序入口：CLI 或图形界面
 Cli.cs                命令行子命令实现
-Features/             SFX 自包含加密包、Skill 加密包
-protect/              SFX 启动器源码、程序保护加载器与构建脚本
-Resources/            内嵌资源：SFX 启动器 exe、Skill 解密脚本
+Features/             SFX 自包含加密包、程序加密保护、Skill 加密包
+protect/              SFX 启动器源码、程序保护加载器源码（ProtectStub.c）与构建脚本
+Resources/            内嵌资源：SFX 启动器、原生保护加载器、Skill 解密脚本
 AppHost.cs            窗体宿主、自检
-MainForm.cs           全部界面逻辑：四个页签、状态栏、批量处理
-MainForm.Designer.cs  设计器生成：四个页签和全部控件的摆放、事件挂接
+MainForm.cs           全部界面逻辑：六个页签、状态栏、批量处理
+MainForm.Designer.cs  设计器生成：六个页签和全部控件的摆放、事件挂接
 Theme.cs              配色与字号
 FlatButton.cs         以下是自绘控件：按钮、输入框、分组框、路径框、状态条、进度条
 PathPicker.cs
@@ -173,7 +187,7 @@ docs/                 使用指南、格式规范、界面截图
 
 - [docs/使用指南.md](docs/使用指南.md)：每一步怎么点，有哪些限制，出问题怎么查
 - [docs/格式规范.md](docs/格式规范.md)：`.cfr` 的字节结构
-- [docs/高级功能.md](docs/高级功能.md)：CLI、自包含加密包、Skill 加密与程序保护构建
+- [docs/高级功能.md](docs/高级功能.md)：CLI、自包含加密包、程序加密保护与 Skill 加密
 - [CHANGELOG.md](CHANGELOG.md)：版本变更
 
 ## 许可

@@ -14,6 +14,9 @@ public enum PathPickerMode
     /// <summary>加密 Skill 包：外层同样是 Skill 规范的标准 zip。</summary>
     OpenSkillPackage,
 
+    /// <summary>待保护的 Windows 可执行程序：只认 .exe。</summary>
+    OpenProgramExe,
+
     /// <summary>文件夹。</summary>
     Folder,
 }
@@ -37,6 +40,9 @@ public sealed class PathPicker : UserControl
 
     /// <summary>加密 Skill 包过滤器。</summary>
     private const string SkillPackageFilter = "加密 Skill 包 (*.zip)|*.zip|所有文件 (*.*)|*.*";
+
+    /// <summary>待保护程序过滤器。</summary>
+    private const string ProgramExeFilter = "Windows 可执行程序 (*.exe)|*.exe|所有文件 (*.*)|*.*";
 
     private readonly FlatTextBox _box = new();
     private readonly FlatButton _browse;
@@ -186,6 +192,7 @@ public sealed class PathPicker : UserControl
             {
                 PathPickerMode.OpenArchive => "选择 ZIP 压缩包",
                 PathPickerMode.OpenSkillPackage => "选择加密 Skill 包",
+                PathPickerMode.OpenProgramExe => "选择要保护的 Windows 程序",
                 PathPickerMode.OpenCoffer => "选择 .cfr 文件",
                 _ => "选择文件",
             },
@@ -193,6 +200,7 @@ public sealed class PathPicker : UserControl
             {
                 PathPickerMode.OpenArchive => ArchiveFilter,
                 PathPickerMode.OpenSkillPackage => SkillPackageFilter,
+                PathPickerMode.OpenProgramExe => ProgramExeFilter,
                 PathPickerMode.OpenCoffer => CofferFilter,
                 _ => DocumentsFilter,
             },

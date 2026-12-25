@@ -44,7 +44,7 @@ internal static class Program
         int index = Array.FindIndex(args, a => a.Equals("--tab", StringComparison.OrdinalIgnoreCase));
         if (index >= 0 && index + 1 < args.Length && int.TryParse(args[index + 1], out int value))
         {
-            return Math.Clamp(value, 0, 4);
+            return Math.Clamp(value, 0, 5);
         }
 
         return 0;

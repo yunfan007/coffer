@@ -13,9 +13,9 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationDefaultFont>Microsoft YaHei UI, 9pt</ApplicationDefaultFont>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>1.2.1</Version>
-    <AssemblyVersion>1.2.1.0</AssemblyVersion>
-    <FileVersion>1.2.1.0</FileVersion>
+    <Version>1.2.2</Version>
+    <AssemblyVersion>1.2.2.0</AssemblyVersion>
+    <FileVersion>1.2.2.0</FileVersion>
     <Product>Coffer</Product>
     <AssemblyTitle>Coffer</AssemblyTitle>
     <Company>Dfrisc 俱乐部</Company>
@@ -27,6 +27,8 @@
     <EmbeddedResource Include="icon.ico" LogicalName="Coffer.icon.ico" />
     <EmbeddedResource Include="Resources\sfx-stub.exe" LogicalName="Coffer.sfx-stub.exe" />
     <EmbeddedResource Include="Resources\skill-unlock.ps1" LogicalName="Coffer.skill-unlock.ps1" />
+    <EmbeddedResource Include="Resources\protect-stub-gui.exe" LogicalName="Coffer.protect-stub-gui.exe" />
+    <EmbeddedResource Include="Resources\protect-stub-console.exe" LogicalName="Coffer.protect-stub-console.exe" />
   </ItemGroup>
 
   <ItemGroup>

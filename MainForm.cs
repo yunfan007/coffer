@@ -10,7 +10,7 @@ using Coffer.Jobs;
 namespace Coffer;
 
 /// <summary>
-/// 主窗口：左边一列页签，四页共用一套任务队列。
+/// 主窗口：左边一列页签，六页共用一套任务队列。
 /// 控件都在 MainForm.Designer.cs 里摆好、事件也在那儿接好，这里只放点下去之后要干的事。
 /// </summary>
 public partial class MainForm : Form
@@ -20,13 +20,14 @@ public partial class MainForm : Form
     private BatchRunner _decBatch = null!;
     private BatchRunner _arcBatch = null!;
     private BatchRunner _skillBatch = null!;
+    private BatchRunner _proBatch = null!;
     private Icon? _smallIcon;
     private Icon? _railLogo;
     private UiScale? _uiScale;
 
     /// <summary>界面里显示的版本号取自程序集，免得升级后状态栏还写着旧版本。</summary>
     private static readonly string VersionText =
-        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.1";
+        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.2";
 
     public MainForm()
         : this(null)
@@ -52,11 +53,13 @@ public partial class MainForm : Form
         _decBatch = new BatchRunner(host, "解密", _decBanner, _decProgress, _decPrimary, _decCancel, _decClear, SetDecryptInputsEnabled, OnDecryptBatchFinished);
         _arcBatch = new BatchRunner(host, "压缩", _arcBanner, _arcProgress, _arcPrimary, _arcCancel, _arcClear, SetArchiveInputsEnabled, OnArchiveBatchFinished);
         _skillBatch = new BatchRunner(host, "Skill", _skillBanner, _skillProgress, _skillPrimary, _skillCancel, _skillClear, SetSkillInputsEnabled, OnSkillBatchFinished);
+        _proBatch = new BatchRunner(host, "程序保护", _proBanner, _proProgress, _proPrimary, _proCancel, _proClear, SetProtectInputsEnabled, OnProtectBatchFinished);
 
         _encExpiry.Value = DateTime.Now.AddDays(7);
         _decOverwrite.Checked = host.Settings.OverwriteExisting;
         _arcOverwrite.Checked = host.Settings.OverwriteExisting;
         _skillOverwrite.Checked = host.Settings.OverwriteExisting;
+        _proOverwrite.Checked = host.Settings.OverwriteExisting;
         RestoreSettings(host);
         ApplyArchiveMode();
         ApplySkillMode();
@@ -78,7 +81,7 @@ public partial class MainForm : Form
             page.BackColor = Theme.Canvas;
         }
 
-        foreach (Control group in new Control[] { _encGroup, _decGroup, _arcCompressGroup, _arcDecompressGroup, _skillPackGroup, _skillUnpackGroup, _abtInfoGroup })
+        foreach (Control group in new Control[] { _encGroup, _decGroup, _arcCompressGroup, _arcDecompressGroup, _skillPackGroup, _skillUnpackGroup, _proGroup, _proNoticeGroup, _abtInfoGroup })
         {
             group.BackColor = Theme.Surface;
         }
@@ -89,7 +92,7 @@ public partial class MainForm : Form
         _statusBar.BackColor = Theme.Surface;
 
         Font hintFont = new("Microsoft YaHei UI", 10.5F, FontStyle.Bold, GraphicsUnit.Point);
-        foreach (Label hint in new[] { _encHint, _decHint, _arcHint, _skillHint })
+        foreach (Label hint in new[] { _encHint, _decHint, _arcHint, _skillHint, _proHint })
         {
             hint.Font = hintFont;
             hint.ForeColor = Theme.Ink;
@@ -212,6 +215,14 @@ public partial class MainForm : Form
 
         RestoreDirectory(host.Settings.LastSkillOutput, _skillPackOutput);
         RestoreDirectory(host.Settings.LastSkillOutput, _skillUnpackOutput);
+
+        string? lastProtectInput = host.Settings.LastProtectInput;
+        if (!string.IsNullOrWhiteSpace(lastProtectInput) && File.Exists(lastProtectInput))
+        {
+            _proInput.SetPaths(new[] { lastProtectInput });
+        }
+
+        RestoreDirectory(host.Settings.LastProtectOutput, _proOutput);
     }
 
     private static void RestoreDirectory(string? path, PathPicker picker)
@@ -285,7 +296,7 @@ public partial class MainForm : Form
 
     private void OnFormKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D5)
+        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D6)
         {
             SelectPage(e.KeyCode - Keys.D1);
             e.Handled = true;
@@ -322,7 +333,7 @@ public partial class MainForm : Form
 
     // ── 页签与状态栏 ───────────────────────────────────────────────
 
-    /// <summary>把四个侧栏项的选中态对齐到当前页。</summary>
+    /// <summary>把侧栏各项的选中态对齐到当前页。</summary>
     private void UpdateNav()
     {
         int index = _tabMain.SelectedIndex;
@@ -330,7 +341,8 @@ public partial class MainForm : Form
         _navDecrypt.Selected = index == 1;
         _navArchive.Selected = index == 2;
         _navSkill.Selected = index == 3;
-        _navAbout.Selected = index == 4;
+        _navProtect.Selected = index == 4;
+        _navAbout.Selected = index == 5;
     }
 
     private void OnNavEncryptClick(object? sender, EventArgs e) => SelectPage(0);
@@ -341,7 +353,9 @@ public partial class MainForm : Form
 
     private void OnNavSkillClick(object? sender, EventArgs e) => SelectPage(3);
 
-    private void OnNavAboutClick(object? sender, EventArgs e) => SelectPage(4);
+    private void OnNavProtectClick(object? sender, EventArgs e) => SelectPage(4);
+
+    private void OnNavAboutClick(object? sender, EventArgs e) => SelectPage(5);
 
     private void OnPageChanged(object? sender, EventArgs e) => UpdateNav();
 
@@ -1132,6 +1146,119 @@ public partial class MainForm : Form
         _skillBatch.Start(
             new JobRequest[] { new SkillUnpackJob(package, password, output, _skillOverwrite.Checked) },
             output);
+    }
+
+    // ── 程序保护页 ───────────────────────────────────────────────
+
+    private void OnProtectClick(object? sender, EventArgs e)
+    {
+        if (_proBatch.Busy)
+        {
+            return;
+        }
+
+        _proBatch.ClearBanner();
+        _proInput.SetError(false);
+        _proOutput.SetError(false);
+
+        if (!_proInput.HasSelection)
+        {
+            _proInput.SetError(true);
+            _proBatch.ShowError("请选择要保护的 Windows 程序（.exe）。");
+            _proInput.FocusInput();
+            return;
+        }
+
+        string input = _proInput.Paths[0];
+        if (!File.Exists(input) || !input.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            _proInput.SetError(true);
+            _proBatch.ShowError("请选择有效的 .exe 程序文件。");
+            _proInput.FocusInput();
+            return;
+        }
+
+        string output = _proOutput.PrimaryPath ?? Path.GetDirectoryName(input) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(output) || !Directory.Exists(output))
+        {
+            _proOutput.SetError(true);
+            _proBatch.ShowError("请选择输出目录。");
+            _proOutput.FocusInput();
+            return;
+        }
+
+        _proOutput.SetPaths(new[] { output });
+
+        string stem = Path.GetFileNameWithoutExtension(input);
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            stem = "program";
+        }
+
+        string outputExe = _proOverwrite.Checked
+            ? Path.Combine(output, stem + "-protected.exe")
+            : GetUniqueFilePath(output, stem + "-protected", ".exe");
+
+        if (string.Equals(Path.GetFullPath(outputExe), Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase))
+        {
+            _proOutput.SetError(true);
+            _proBatch.ShowError("输出会覆盖源程序本身，请换一个输出目录。");
+            return;
+        }
+
+        _host!.Settings.LastProtectInput = input;
+        _host.Settings.LastProtectOutput = output;
+        _host.Settings.OverwriteExisting = _proOverwrite.Checked;
+        _host.SaveSettings();
+
+        _proBatch.SuccessMessage = "已完成：保护版已生成，可直接双击运行，无需输入密码。";
+        _proBatch.Start(new JobRequest[] { new ProgramProtectJob(input, outputExe, _proOverwrite.Checked) }, output);
+    }
+
+    private void OnProtectCancelClick(object? sender, EventArgs e) => _proBatch.CancelAll();
+
+    private void OnProtectClearClick(object? sender, EventArgs e)
+    {
+        _proInput.Clear();
+        _proOutput.Clear();
+        _proOverwrite.Checked = false;
+        _proInput.SetError(false);
+        _proOutput.SetError(false);
+        _proBatch.ClearBanner();
+    }
+
+    private void OnProtectInputChanged(object? sender, EventArgs e)
+    {
+        if (!_proInput.HasSelection)
+        {
+            return;
+        }
+
+        _proInput.SetError(false);
+        if (_proOutput.HasSelection)
+        {
+            return;
+        }
+
+        string? directory = Path.GetDirectoryName(_proInput.Paths[0]);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            _proOutput.SetPaths(new[] { directory });
+        }
+    }
+
+    private void OnProtectBatchFinished()
+    {
+        // 成功后保留输入路径方便连续处理其他程序；这里只清理校验红框。
+        _proInput.SetError(false);
+        _proOutput.SetError(false);
+    }
+
+    private void SetProtectInputsEnabled(bool enabled)
+    {
+        _proInput.Enabled = enabled;
+        _proOutput.Enabled = enabled;
+        _proOverwrite.Enabled = enabled;
     }
 
     // ── 关于页 ───────────────────────────────────────────────────

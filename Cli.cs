@@ -11,13 +11,13 @@ namespace Coffer;
 
 /// <summary>
 /// 命令行入口（与图形界面共用同一个 Coffer.exe）。
-/// 支持：encrypt / decrypt / pack / unpack / sfx / skill-pack / skill-unpack。
+/// 支持：encrypt / decrypt / pack / unpack / sfx / protect / skill-pack / skill-unpack。
 /// </summary>
 internal static class Cli
 {
     private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "encrypt", "decrypt", "pack", "unpack", "sfx", "skill-pack", "skill-unpack",
+        "encrypt", "decrypt", "pack", "unpack", "sfx", "protect", "skill-pack", "skill-unpack",
         "help", "--help", "-h", "--version", "-v",
     };
 
@@ -80,6 +80,7 @@ internal static class Cli
             "pack" => RunPack(host, options),
             "unpack" => RunUnpack(host, options),
             "sfx" => RunSfx(host, options),
+            "protect" => RunProtect(options),
             "skill-pack" => RunSkillPack(options),
             "skill-unpack" => RunSkillUnpack(options),
             _ => Unknown(command),
@@ -207,6 +208,18 @@ internal static class Cli
 
         OperationResult result = SfxBuilder.Create(options.Paths, options.OutputPath, password, expiresAt, neverExpires, options.Overwrite);
         return Report(result, string.Join("; ", options.Paths)) == 0 ? 0 : 1;
+    }
+
+    private static int RunProtect(Options options)
+    {
+        if (options.Paths.Count != 1 || string.IsNullOrWhiteSpace(options.OutputPath))
+        {
+            Error("用法：coffer protect <程序.exe> -o <输出.exe> [--overwrite]");
+            return 2;
+        }
+
+        OperationResult result = ProgramProtector.Create(options.Paths[0], options.OutputPath, options.Overwrite);
+        return Report(result, options.Paths[0]) == 0 ? 0 : 1;
     }
 
     private static int RunSkillPack(Options options)
@@ -454,6 +467,8 @@ internal static class Cli
                   解压 zip（防路径穿越）
               sfx <文件或文件夹...> -o <输出.exe> -p <密码> [--never | --expire "..."] [--overwrite]
                   生成自包含加密包：双击后输入密码即可解出，无需安装 Coffer
+              protect <程序.exe> -o <输出.exe> [--overwrite]
+                  程序加密保护：把单文件 exe 封装为带原生加载器的保护版，密钥分段混淆储存，无需密码即可运行
               skill-pack <Skill 目录> -o <输出.zip> -p <密码> [--overwrite]
                   把 Skill 加密为带引导 SKILL.md 与自带解密器的技能包 zip
               skill-unpack <加密Skill.zip> -o <输出目录> -p <密码> [--overwrite]
@@ -470,6 +485,7 @@ internal static class Cli
               Coffer.exe encrypt D:\docs\report.pdf -o D:\out -p "S3cret!Pass"
               Coffer.exe decrypt D:\out\report.cfr -o D:\restore -p "S3cret!Pass"
               Coffer.exe sfx D:\docs\report.pdf -o D:\out\report-sfx.exe -p "S3cret!Pass" --never
+              Coffer.exe protect D:\tools\mytool.exe -o D:\out\mytool-protected.exe
               Coffer.exe skill-pack C:\skills\my-skill -o D:\out\my-skill.enc.zip -p "S3cret!Pass"
             """);
     }
@@ -514,7 +530,7 @@ internal static class Cli
     private static string GetVersion()
     {
         Version? version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version is null ? "1.2.1" : version.ToString(3);
+        return version is null ? "1.2.2" : version.ToString(3);
     }
 
     private static void Out(string message) => Console.WriteLine(message);

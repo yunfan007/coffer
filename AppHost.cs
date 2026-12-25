@@ -120,6 +120,10 @@ public sealed class AppSettings
 
     public string? LastSkillOutput { get; set; }
 
+    public string? LastProtectInput { get; set; }
+
+    public string? LastProtectOutput { get; set; }
+
     public bool OverwriteExisting { get; set; }
 
     public bool NeverExpires { get; set; }

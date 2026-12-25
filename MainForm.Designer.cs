@@ -111,6 +111,26 @@ partial class MainForm
     private FlatButton _skillClear;
     private FlatButton _skillCancel;
     private FlatButton _skillPrimary;
+    private System.Windows.Forms.Label _proHint;
+    private GroupPanel _proGroup;
+    private System.Windows.Forms.Label _proInputLabel;
+    private PathPicker _proInput;
+    private System.Windows.Forms.Label _proInputNote;
+    private System.Windows.Forms.Label _proOutputLabel;
+    private PathPicker _proOutput;
+    private System.Windows.Forms.Label _proOutputNote;
+    private System.Windows.Forms.CheckBox _proOverwrite;
+    private System.Windows.Forms.Label _proNote;
+    private GroupPanel _proNoticeGroup;
+    private System.Windows.Forms.Label _proNotice1;
+    private System.Windows.Forms.Label _proNotice2;
+    private System.Windows.Forms.Label _proNotice3;
+    private InlineBanner _proBanner;
+    private ProgressStrip _proProgress;
+    private System.Windows.Forms.Label _proMeta;
+    private FlatButton _proClear;
+    private FlatButton _proCancel;
+    private FlatButton _proPrimary;
     private System.Windows.Forms.PictureBox _abtIcon;
     private System.Windows.Forms.Label _abtTitle;
     private System.Windows.Forms.Label _abtVersion;
@@ -137,6 +157,7 @@ partial class MainForm
     private RailButton _navDecrypt;
     private RailButton _navArchive;
     private RailButton _navSkill;
+    private RailButton _navProtect;
     private RailButton _navAbout;
     private System.Windows.Forms.Panel _railDivider;
     private System.Windows.Forms.TabControl _tabMain;
@@ -144,6 +165,7 @@ partial class MainForm
     private System.Windows.Forms.TabPage _tabDecrypt;
     private System.Windows.Forms.TabPage _tabArchive;
     private System.Windows.Forms.TabPage _tabSkill;
+    private System.Windows.Forms.TabPage _tabProtect;
     private System.Windows.Forms.TabPage _tabAbout;
     private System.Windows.Forms.TableLayoutPanel _statusBar;
     private System.Windows.Forms.Label _statusLeft;
@@ -169,6 +191,7 @@ partial class MainForm
         this._navDecrypt = new RailButton();
         this._navArchive = new RailButton();
         this._navSkill = new RailButton();
+        this._navProtect = new RailButton();
         this._navAbout = new RailButton();
         this._railDivider = new System.Windows.Forms.Panel();
         this._tabMain = new System.Windows.Forms.TabControl();
@@ -176,6 +199,7 @@ partial class MainForm
         this._tabDecrypt = new System.Windows.Forms.TabPage();
         this._tabArchive = new System.Windows.Forms.TabPage();
         this._tabSkill = new System.Windows.Forms.TabPage();
+        this._tabProtect = new System.Windows.Forms.TabPage();
         this._tabAbout = new System.Windows.Forms.TabPage();
         this._statusBar = new System.Windows.Forms.TableLayoutPanel();
         this._statusLeft = new System.Windows.Forms.Label();
@@ -188,6 +212,7 @@ partial class MainForm
         this._tabDecrypt.SuspendLayout();
         this._tabArchive.SuspendLayout();
         this._tabSkill.SuspendLayout();
+        this._tabProtect.SuspendLayout();
         this._tabAbout.SuspendLayout();
         this._statusBar.SuspendLayout();
         this.SuspendLayout();
@@ -1324,6 +1349,222 @@ partial class MainForm
         this._tabSkill.Size = new System.Drawing.Size(1044, 601);
         this._tabSkill.Text = "Skill 加密";
         //
+        // 程序保护页
+        //
+        this._proHint = new System.Windows.Forms.Label();
+        this._proGroup = new GroupPanel();
+        this._proInputLabel = new System.Windows.Forms.Label();
+        this._proInput = new PathPicker();
+        this._proInputNote = new System.Windows.Forms.Label();
+        this._proOutputLabel = new System.Windows.Forms.Label();
+        this._proOutput = new PathPicker();
+        this._proOutputNote = new System.Windows.Forms.Label();
+        this._proOverwrite = new System.Windows.Forms.CheckBox();
+        this._proNote = new System.Windows.Forms.Label();
+        this._proNoticeGroup = new GroupPanel();
+        this._proNotice1 = new System.Windows.Forms.Label();
+        this._proNotice2 = new System.Windows.Forms.Label();
+        this._proNotice3 = new System.Windows.Forms.Label();
+        this._proBanner = new InlineBanner();
+        this._proProgress = new ProgressStrip();
+        this._proMeta = new System.Windows.Forms.Label();
+        this._proClear = new FlatButton();
+        this._proCancel = new FlatButton();
+        this._proPrimary = new FlatButton();
+        this._proGroup.SuspendLayout();
+        this._proNoticeGroup.SuspendLayout();
+        //
+        // _proHint
+        //
+        this._proHint.AutoSize = true;
+        this._proHint.BackColor = System.Drawing.Color.Transparent;
+        this._proHint.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proHint.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proHint.Location = new System.Drawing.Point(16, 10);
+        this._proHint.Text = "把单文件 Windows 程序封装为保护版：密钥分段混淆、无需密码、双击即可运行，提高静态分析与反编译门槛。";
+        //
+        // _proGroup
+        //
+        this._proGroup.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._proGroup.Controls.Add(this._proInputLabel);
+        this._proGroup.Controls.Add(this._proInput);
+        this._proGroup.Controls.Add(this._proInputNote);
+        this._proGroup.Controls.Add(this._proOutputLabel);
+        this._proGroup.Controls.Add(this._proOutput);
+        this._proGroup.Controls.Add(this._proOutputNote);
+        this._proGroup.Controls.Add(this._proOverwrite);
+        this._proGroup.Controls.Add(this._proNote);
+        this._proGroup.Location = new System.Drawing.Point(16, 34);
+        this._proGroup.Size = new System.Drawing.Size(1008, 216);
+        this._proGroup.Title = "程序保护设置";
+        //
+        // _proInputLabel
+        //
+        this._proInputLabel.BackColor = System.Drawing.Color.Transparent;
+        this._proInputLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._proInputLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._proInputLabel.Location = new System.Drawing.Point(0, 44);
+        this._proInputLabel.Size = new System.Drawing.Size(92, 20);
+        this._proInputLabel.Text = "待保护程序";
+        this._proInputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _proInput
+        //
+        this._proInput.Location = new System.Drawing.Point(100, 40);
+        this._proInput.Mode = PathPickerMode.OpenProgramExe;
+        this._proInput.Size = new System.Drawing.Size(840, 28);
+        this._proInput.PathsChanged += new System.EventHandler(this.OnProtectInputChanged);
+        //
+        // _proInputNote
+        //
+        this._proInputNote.AutoSize = true;
+        this._proInputNote.BackColor = System.Drawing.Color.Transparent;
+        this._proInputNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proInputNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proInputNote.Location = new System.Drawing.Point(100, 70);
+        this._proInputNote.Text = "仅支持单文件 Windows .exe（图形界面或控制台）；DLL 与需要同目录依赖文件的程序暂不支持";
+        //
+        // _proOutputLabel
+        //
+        this._proOutputLabel.BackColor = System.Drawing.Color.Transparent;
+        this._proOutputLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._proOutputLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._proOutputLabel.Location = new System.Drawing.Point(0, 100);
+        this._proOutputLabel.Size = new System.Drawing.Size(92, 20);
+        this._proOutputLabel.Text = "输出目录";
+        this._proOutputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+        //
+        // _proOutput
+        //
+        this._proOutput.Location = new System.Drawing.Point(100, 96);
+        this._proOutput.Mode = PathPickerMode.Folder;
+        this._proOutput.Size = new System.Drawing.Size(840, 28);
+        //
+        // _proOutputNote
+        //
+        this._proOutputNote.AutoSize = true;
+        this._proOutputNote.BackColor = System.Drawing.Color.Transparent;
+        this._proOutputNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proOutputNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proOutputNote.Location = new System.Drawing.Point(100, 126);
+        this._proOutputNote.Text = "保护版命名为 <原名>-protected.exe，写入所选目录";
+        //
+        // _proOverwrite
+        //
+        this._proOverwrite.AutoSize = true;
+        this._proOverwrite.BackColor = System.Drawing.Color.Transparent;
+        this._proOverwrite.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._proOverwrite.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
+        this._proOverwrite.Location = new System.Drawing.Point(100, 152);
+        this._proOverwrite.Text = "允许覆盖输出目录中同名的保护版（默认自动编号）";
+        //
+        // _proNote
+        //
+        this._proNote.AutoSize = true;
+        this._proNote.BackColor = System.Drawing.Color.Transparent;
+        this._proNote.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proNote.Location = new System.Drawing.Point(100, 182);
+        this._proNote.Text = "加密：AES-256-CBC · 密钥：5 段随机分片异或混淆 · 校验：HMAC-SHA256 · 无需输入密码";
+        //
+        // _proNoticeGroup
+        //
+        this._proNoticeGroup.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._proNoticeGroup.Controls.Add(this._proNotice1);
+        this._proNoticeGroup.Controls.Add(this._proNotice2);
+        this._proNoticeGroup.Controls.Add(this._proNotice3);
+        this._proNoticeGroup.Location = new System.Drawing.Point(16, 260);
+        this._proNoticeGroup.Size = new System.Drawing.Size(1008, 114);
+        this._proNoticeGroup.Title = "保护须知";
+        //
+        // _proNotice1
+        //
+        this._proNotice1.AutoSize = true;
+        this._proNotice1.BackColor = System.Drawing.Color.Transparent;
+        this._proNotice1.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proNotice1.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proNotice1.Location = new System.Drawing.Point(16, 38);
+        this._proNotice1.Text = "· 适用：单文件 exe（Win32/Win64 图形界面或控制台）。运行时解密到 %TEMP%\\CofferProtect，启动目标并等待退出后删除临时文件。";
+        //
+        // _proNotice2
+        //
+        this._proNotice2.AutoSize = true;
+        this._proNotice2.BackColor = System.Drawing.Color.Transparent;
+        this._proNotice2.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proNotice2.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proNotice2.Location = new System.Drawing.Point(16, 60);
+        this._proNotice2.Text = "· 限制：只封装 exe 本体，不包含同目录 DLL、配置或数据文件；需要外部依赖的程序请先做成单文件版本。";
+        //
+        // _proNotice3
+        //
+        this._proNotice3.AutoSize = true;
+        this._proNotice3.BackColor = System.Drawing.Color.Transparent;
+        this._proNotice3.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proNotice3.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proNotice3.Location = new System.Drawing.Point(16, 82);
+        this._proNotice3.Text = "· 定位：提高静态分析与直接反编译门槛的轻量保护壳，不是强访问控制；受保护程序每次运行都会在本机临时目录短暂还原。";
+        //
+        // _proBanner
+        //
+        this._proBanner.Location = new System.Drawing.Point(16, 424);
+        this._proBanner.Size = new System.Drawing.Size(1008, 44);
+        //
+        // _proProgress
+        //
+        this._proProgress.Location = new System.Drawing.Point(16, 470);
+        this._proProgress.Size = new System.Drawing.Size(1008, 40);
+        //
+        // _proMeta
+        //
+        this._proMeta.AutoSize = true;
+        this._proMeta.BackColor = System.Drawing.Color.Transparent;
+        this._proMeta.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
+        this._proMeta.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
+        this._proMeta.Location = new System.Drawing.Point(16, 394);
+        this._proMeta.Text = "原生加载器 · AES-256-CBC · 5 段密钥片 · HMAC-SHA256 · 免密码";
+        //
+        // _proClear
+        //
+        this._proClear.Location = new System.Drawing.Point(764, 388);
+        this._proClear.Size = new System.Drawing.Size(64, 28);
+        this._proClear.Text = "清空";
+        this._proClear.Click += new System.EventHandler(this.OnProtectClearClick);
+        //
+        // _proCancel
+        //
+        this._proCancel.Enabled = false;
+        this._proCancel.Location = new System.Drawing.Point(836, 388);
+        this._proCancel.Size = new System.Drawing.Size(76, 28);
+        this._proCancel.Text = "取消";
+        this._proCancel.Click += new System.EventHandler(this.OnProtectCancelClick);
+        //
+        // _proPrimary
+        //
+        this._proPrimary.Location = new System.Drawing.Point(920, 388);
+        this._proPrimary.Size = new System.Drawing.Size(104, 28);
+        this._proPrimary.Text = "生成保护版";
+        this._proPrimary.Variant = ButtonVariant.Primary;
+        this._proPrimary.Click += new System.EventHandler(this.OnProtectClick);
+        this._proGroup.ResumeLayout(false);
+        this._proGroup.PerformLayout();
+        this._proNoticeGroup.ResumeLayout(false);
+        this._proNoticeGroup.PerformLayout();
+        this._tabProtect.Controls.Add(this._proHint);
+        this._tabProtect.Controls.Add(this._proGroup);
+        this._tabProtect.Controls.Add(this._proNoticeGroup);
+        this._tabProtect.Controls.Add(this._proBanner);
+        this._tabProtect.Controls.Add(this._proProgress);
+        this._tabProtect.Controls.Add(this._proMeta);
+        this._tabProtect.Controls.Add(this._proClear);
+        this._tabProtect.Controls.Add(this._proCancel);
+        this._tabProtect.Controls.Add(this._proPrimary);
+        this._tabProtect.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(240)))), ((int)(((byte)(240)))));
+        this._tabProtect.Location = new System.Drawing.Point(136, 4);
+        this._tabProtect.Name = "tabProtect";
+        this._tabProtect.Padding = new System.Windows.Forms.Padding(0);
+        this._tabProtect.Size = new System.Drawing.Size(1044, 601);
+        this._tabProtect.Text = "程序保护";
+        //
         // 关于页
         //
         this._abtIcon = new System.Windows.Forms.PictureBox();
@@ -1373,7 +1614,7 @@ partial class MainForm
         this._abtVersion.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
         this._abtVersion.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
         this._abtVersion.Location = new System.Drawing.Point(72, 42);
-        this._abtVersion.Text = "版本 1.2.1 · 2026 年 12 月 25 日 发布 · 免费使用";
+        this._abtVersion.Text = "版本 1.2.2 · 2026 年 12 月 25 日 发布 · 免费使用";
         //
         // _abtIntroFirst
         //
@@ -1446,7 +1687,7 @@ partial class MainForm
         this._abtVersionValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._abtVersionValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
         this._abtVersionValue.Location = new System.Drawing.Point(100, 92);
-        this._abtVersionValue.Text = "1.2.1（2026 年 12 月 25 日 发布）";
+        this._abtVersionValue.Text = "1.2.2（2026 年 12 月 25 日 发布）";
         //
         // _abtDistributionLabel
         //
@@ -1575,12 +1816,15 @@ partial class MainForm
         this._railNav.Controls.Add(this._navDecrypt, 0, 3);
         this._railNav.Controls.Add(this._navArchive, 0, 5);
         this._railNav.Controls.Add(this._navSkill, 0, 7);
-        this._railNav.Controls.Add(this._navAbout, 0, 9);
+        this._railNav.Controls.Add(this._navProtect, 0, 9);
+        this._railNav.Controls.Add(this._navAbout, 0, 11);
         this._railNav.Dock = System.Windows.Forms.DockStyle.Fill;
         this._railNav.Margin = new System.Windows.Forms.Padding(0);
         this._railNav.Name = "_railNav";
-        this._railNav.RowCount = 11;
+        this._railNav.RowCount = 13;
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
+        this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
+        this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 4F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 4F));
         this._railNav.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
@@ -1651,13 +1895,25 @@ partial class MainForm
         this._navSkill.Click += new System.EventHandler(this.OnNavSkillClick);
 
         //
+        // _navProtect
+        //
+        this._navProtect.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+        this._navProtect.Name = "_navProtect";
+        this._navProtect.Dock = System.Windows.Forms.DockStyle.Fill;
+        this._navProtect.Margin = new System.Windows.Forms.Padding(12, 0, 12, 0);
+        this._navProtect.TabIndex = 4;
+        this._navProtect.TabStop = false;
+        this._navProtect.Text = "程序保护";
+        this._navProtect.Click += new System.EventHandler(this.OnNavProtectClick);
+
+        //
         // _navAbout
         //
         this._navAbout.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._navAbout.Name = "_navAbout";
         this._navAbout.Dock = System.Windows.Forms.DockStyle.Fill;
         this._navAbout.Margin = new System.Windows.Forms.Padding(12, 0, 12, 0);
-        this._navAbout.TabIndex = 4;
+        this._navAbout.TabIndex = 5;
         this._navAbout.TabStop = false;
         this._navAbout.Text = "关于";
         this._navAbout.Click += new System.EventHandler(this.OnNavAboutClick);
@@ -1670,6 +1926,7 @@ partial class MainForm
         this._tabMain.Controls.Add(this._tabDecrypt);
         this._tabMain.Controls.Add(this._tabArchive);
         this._tabMain.Controls.Add(this._tabSkill);
+        this._tabMain.Controls.Add(this._tabProtect);
         this._tabMain.Controls.Add(this._tabAbout);
         this._tabMain.Dock = System.Windows.Forms.DockStyle.Fill;
         this._tabMain.ItemSize = new System.Drawing.Size(1, 1);
@@ -1752,6 +2009,8 @@ partial class MainForm
         this._tabArchive.PerformLayout();
         this._tabSkill.ResumeLayout(false);
         this._tabSkill.PerformLayout();
+        this._tabProtect.ResumeLayout(false);
+        this._tabProtect.PerformLayout();
         this._tabDecrypt.ResumeLayout(false);
         this._tabDecrypt.PerformLayout();
         this._tabEncrypt.ResumeLayout(false);
