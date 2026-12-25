@@ -68,7 +68,7 @@ public sealed class InlineBanner : Control
             graphics.FillRectangle(brush, ClientRectangle);
         }
 
-        if (!HasMessage)
+        if (!HasMessage || Width <= 0 || Height <= 0)
         {
             _actionRect = Rectangle.Empty;
             return;
@@ -90,7 +90,7 @@ public sealed class InlineBanner : Control
         int actionWidth = 0;
         if (!string.IsNullOrEmpty(_actionText))
         {
-            actionWidth = TextRenderer.MeasureText(_actionText, Theme.Body).Width + Theme.S(8);
+            actionWidth = TextRenderer.MeasureText(_actionText, Font).Width + Theme.S(8);
             _actionRect = new Rectangle(Width - actionWidth - Theme.S(12), 0, actionWidth, Height);
         }
         else
@@ -106,7 +106,7 @@ public sealed class InlineBanner : Control
         TextRenderer.DrawText(
             graphics,
             _message,
-            Theme.Body,
+            Font,
             textRect,
             Theme.Ink,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
@@ -116,14 +116,14 @@ public sealed class InlineBanner : Control
             TextRenderer.DrawText(
                 graphics,
                 _actionText,
-                Theme.Body,
+                Font,
                 _actionRect,
                 accent,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             if (_actionHover)
             {
-                int textWidth = TextRenderer.MeasureText(_actionText, Theme.Body).Width;
+                int textWidth = TextRenderer.MeasureText(_actionText, Font).Width;
                 int underlineY = Height / 2 + Theme.S(9);
                 using var pen = new Pen(accent);
                 graphics.DrawLine(pen, _actionRect.Right - textWidth, underlineY, _actionRect.Right, underlineY);

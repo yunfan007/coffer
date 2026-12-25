@@ -24,10 +24,10 @@ internal static class StreamUtil
     /// <summary>读干净尾部（触发 CryptoStream 的填充校验）。返回是否读到数据异常。</summary>
     public static bool DrainToEnd(Stream stream)
     {
-        var scratch = new byte[64];
+        Span<byte> scratch = stackalloc byte[64];
         while (true)
         {
-            int read = stream.Read(scratch, 0, scratch.Length);
+            int read = stream.Read(scratch);
             if (read <= 0)
             {
                 return true;

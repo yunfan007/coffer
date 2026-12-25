@@ -1,5 +1,36 @@
 # 变更日志
 
+## 1.2.0 — 2026-12-25
+
+新增命令行、自解压加密包、程序保护构建与 Skill 加密四类能力，同时修掉首次切页崩溃、统一了界面视觉。`.cfr` 格式未变，旧文件照常能解。
+
+### 修复
+
+- **首次切换界面报错**：`Theme.SetScale` 在缩放时释放了旧的共享 `Font`，而解密/打包页里尚未创建句柄的 `TextBox` 仍引用它，切页建句柄时抛 `ArgumentException: Parameter is not valid.`。现在缩放层在构造时记下字族名、字号与字形，用它们新建字体；旧字体不再提前 `Dispose`，上一轮新建的字体在新字体全部套用后才释放。
+- `FlatTextBox.IsError` 赋值后不重绘，红色错误描边此前要等下一次重绘才出现；禁用父容器时内部 `TextBox` 现在同步禁用并换成禁用配色。
+- `FlatButton` 补上 `Selectable` 样式，Tab 键可以真正聚焦、空格/回车可以触发；禁用时清掉悬停/按下状态。
+- 隐藏页签栏的 `TabControl` 关闭 `TabStop`，页面左上角不再残留虚线焦点框。
+- `PathPicker` 的悬浮提示改挂到真正显示文字的内部控制上；空文件夹拖入提示框也能正常显示。
+- 所有自绘控件在宽高为 0 时跳过绘制，避免 `DrawRectangle` 收到负尺寸。
+- 自检 `--selftest` 现在会逐页切换四页并处理消息，首次切页类崩溃可在发布前暴露。
+
+### 加密
+
+- 加密/解密流式缓冲固定为 **1 MB**，统一从 `ArrayPool<byte>` 租借并用 `Span<byte>` 切片读写，不再走逐字节的数组重载；`StreamUtil.DrainToEnd` 改用栈上缓冲。
+
+### 界面
+
+- 换成现代浅色卡片风格：浅灰蓝画布、白色分组卡片、深石板色侧栏，主色为蓝色。侧栏新增品牌区（图标 + Coffer + 本地文件保险箱）与底部版本信息，全部矢量绘制。
+- 导航项改为左侧主色竖条 + 深色选中底，悬停提亮；分页标题加粗放大，按钮、输入框、进度条、分组框统一走新配色。
+- 300% 缩放自适应逻辑保持不变。
+
+### 新增功能
+
+- **命令行 CLI**：同一个 `Coffer.exe` 支持 `encrypt`、`decrypt`、`pack`、`unpack`、`sfx`、`skill-pack`、`skill-unpack`，可用 `-p`、`-o`、`--never`、`--expire`、`--overwrite` 等参数，`--help` 查看完整说明。
+- **自包含加密包（SFX）**：`coffer sfx` 生成单个 exe，内嵌 .NET Framework 4.x 小型解密启动器与 `.cfr` 密文；双击后输入密码、选择目录即可解出，无需安装 Coffer 或 .NET 8 运行时。支持单文件、文件夹与多选打包，支持许可时间与静默模式（`--silent --password ... --out ...`）。
+- **程序加密保护**：`protect\build-protected.ps1` 生成保护版单文件 exe——`Coffer.dll` 以 AES-256-CBC 密文内嵌，密钥由 5 段混淆存储的密钥片运行时拼合后 SHA-256 得出（无需用户密码），启动时在内存解密、校验 SHA-256 后 `Assembly.Load` 调用入口点，磁盘不落明文程序集；附防调试检查。定位为提高静态分析门槛，不等同于 VMP 商业壳。
+- **Skill 加密**：`coffer skill-pack` 把原 Skill 目录压成 zip 并用 Coffer 加密，外层是符合 Skill 规范的标准 zip：引导版 `SKILL.md`、自带解密器 `scripts/unlock.ps1`、密文 `payload.cfr`。导入后 AI 按引导向用户索取密码，再运行解密器解出真实 Skill 并加载；解密器兼容 Windows PowerShell 5.1 与 PowerShell 7，密码也可通过环境变量 `COFFER_SKILL_PASSWORD` 传入。
+
 ## 1.1.0 修订 — 2026-12-12
 
 界面在系统缩放拉高时不再错位，顺手补了三处早该修的小毛病。`.cfr` 格式没动，已有文件照常能解。

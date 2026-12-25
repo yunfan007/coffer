@@ -123,6 +123,7 @@ public sealed class PathPicker : UserControl
         {
             _box.Text = string.Empty;
             _tooltip.SetToolTip(_box, string.Empty);
+            _tooltip.SetToolTip(_box.Input, string.Empty);
             return;
         }
 
@@ -130,6 +131,7 @@ public sealed class PathPicker : UserControl
         {
             _box.Text = _paths[0];
             _tooltip.SetToolTip(_box, _paths[0]);
+            _tooltip.SetToolTip(_box.Input, _paths[0]);
             return;
         }
 
@@ -137,6 +139,7 @@ public sealed class PathPicker : UserControl
         {
             _box.Text = _paths[0];
             _tooltip.SetToolTip(_box, _paths[0]);
+            _tooltip.SetToolTip(_box.Input, _paths[0]);
             return;
         }
 
@@ -155,6 +158,7 @@ public sealed class PathPicker : UserControl
 
         _box.Text = $"{_paths.Length} 个文件 · 共 {Theme.FormatSize(total)}";
         _tooltip.SetToolTip(_box, string.Join(Environment.NewLine, _paths));
+        _tooltip.SetToolTip(_box.Input, string.Join(Environment.NewLine, _paths));
     }
 
     private void Browse()

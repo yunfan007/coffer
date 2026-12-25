@@ -5,8 +5,14 @@ namespace Coffer;
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        // 命令行模式不初始化 WinForms，直接按子命令执行后退出
+        if (Cli.IsCliInvocation(args))
+        {
+            return Cli.Run(args);
+        }
+
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
 
@@ -18,7 +24,7 @@ internal static class Program
         if (args.Any(a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase)))
         {
             SelfTest.Run(host);
-            return;
+            return 0;
         }
 
         using var mainForm = new MainForm(host);
@@ -30,6 +36,7 @@ internal static class Program
 
         Application.Run(mainForm);
         host.SaveSettings();
+        return 0;
     }
 
     private static int ParseTab(string[] args)

@@ -930,7 +930,7 @@ partial class MainForm
         this._abtVersion.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
         this._abtVersion.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(109)))), ((int)(((byte)(109)))), ((int)(((byte)(109)))));
         this._abtVersion.Location = new System.Drawing.Point(72, 42);
-        this._abtVersion.Text = "版本 1.1.0 · 2026 年 12 月 6 日 发布 · 免费使用";
+        this._abtVersion.Text = "版本 1.2.0 · 2026 年 12 月 25 日 发布 · 免费使用";
         //
         // _abtIntroFirst
         //
@@ -1003,7 +1003,7 @@ partial class MainForm
         this._abtVersionValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._abtVersionValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
         this._abtVersionValue.Location = new System.Drawing.Point(100, 92);
-        this._abtVersionValue.Text = "1.1.0（2026 年 12 月 6 日 发布）";
+        this._abtVersionValue.Text = "1.2.0（2026 年 12 月 25 日 发布）";
         //
         // _abtDistributionLabel
         //
@@ -1041,7 +1041,7 @@ partial class MainForm
         this._abtEnvironmentValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
         this._abtEnvironmentValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(0)))), ((int)(((byte)(0)))));
         this._abtEnvironmentValue.Location = new System.Drawing.Point(100, 192);
-        this._abtEnvironmentValue.Text = "Windows 10 / 11 · .NET 8 桌面运行时";
+        this._abtEnvironmentValue.Text = "Windows 10 / 11 · 自包含运行，无需另装 .NET 运行时";
         //
         // _abtCopyrightLabel
         //
@@ -1220,6 +1220,7 @@ partial class MainForm
         this._tabMain.SelectedIndex = 0;
         this._tabMain.SelectedIndexChanged += new System.EventHandler(this.OnPageChanged);
         this._tabMain.SizeMode = System.Windows.Forms.TabSizeMode.Fixed;
+        this._tabMain.TabStop = false;
 
         //
         // _statusBar

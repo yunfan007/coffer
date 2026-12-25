@@ -13,9 +13,9 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationDefaultFont>Microsoft YaHei UI, 9pt</ApplicationDefaultFont>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
     <Product>Coffer</Product>
     <AssemblyTitle>Coffer</AssemblyTitle>
     <Company>Dfrisc 俱乐部</Company>
@@ -25,6 +25,14 @@
   <ItemGroup>
     <!-- 窗口左上角要用自己的图标，从程序集里取，不依赖 exe 资源 -->
     <EmbeddedResource Include="icon.ico" LogicalName="Coffer.icon.ico" />
+    <EmbeddedResource Include="Resources\sfx-stub.exe" LogicalName="Coffer.sfx-stub.exe" />
+    <EmbeddedResource Include="Resources\skill-unlock.ps1" LogicalName="Coffer.skill-unlock.ps1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- protect 目录是独立的构建工具与保护加载器工程，不参与主程序编译 -->
+    <Compile Remove="protect\**\*.cs" />
+    <None Remove="protect\**" />
   </ItemGroup>
 
   <!-- 发布为单个 exe：dotnet publish Coffer.csproj -c Release -r win-x64 -->

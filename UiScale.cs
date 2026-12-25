@@ -15,6 +15,7 @@ internal sealed class UiScale
 
     private readonly Form _form;
     private readonly Dictionary<Control, Snapshot> _snapshots = new();
+    private readonly List<Font> _appliedFonts = new();
     private readonly Size _baseClient;
 
     public UiScale(Form form)
@@ -67,7 +68,15 @@ internal sealed class UiScale
             Math.Max(1, (int)Math.Round(_baseClient.Width * geometry)),
             Math.Max(1, (int)Math.Round(_baseClient.Height * geometry)));
 
+        List<Font> previous = new(_appliedFonts);
+        _appliedFonts.Clear();
         ApplyTo(_form, geometry, fontScale);
+
+        // 所有控件都换上新字体后再释放上一轮由本类创建的字体实例
+        foreach (Font font in previous)
+        {
+            font.Dispose();
+        }
 
         foreach (Control control in Descendants(_form))
         {
@@ -109,8 +118,11 @@ internal sealed class UiScale
         {
             Snapshot snapshot = SnapshotOf(child);
 
-            // 字号：所有控件都换，自绘控件内部的文字跟着走
-            child.Font = new Font(snapshot.Font.FontFamily, snapshot.Font.Size * fontScale, snapshot.Font.Style, GraphicsUnit.Point);
+            // 字号：所有控件都换，自绘控件内部的文字跟着走。
+            // 用构造时记下的字族名字新建，绝不复用可能已被释放的 Font 实例。
+            var font = new Font(snapshot.FontFamilyName, snapshot.FontSize * fontScale, snapshot.FontStyle, GraphicsUnit.Point);
+            _appliedFonts.Add(font);
+            child.Font = font;
 
             child.Padding = ScalePadding(snapshot.Padding, geometry);
             child.Margin = ScalePadding(snapshot.Margin, geometry);
@@ -192,10 +204,13 @@ internal sealed class UiScale
             return snapshot;
         }
 
+        Font sourceFont = control.Font;
         snapshot = new Snapshot
         {
             Bounds = control.Bounds,
-            Font = control.Font,
+            FontFamilyName = sourceFont.FontFamily.Name,
+            FontSize = sourceFont.Size,
+            FontStyle = sourceFont.Style,
             Padding = control.Padding,
             Margin = control.Margin,
         };
@@ -251,7 +266,9 @@ internal sealed class UiScale
     private sealed class Snapshot
     {
         public Rectangle Bounds;
-        public Font Font = SystemFonts.DefaultFont;
+        public string FontFamilyName = "Microsoft YaHei UI";
+        public float FontSize = Theme.BodySize;
+        public FontStyle FontStyle = FontStyle.Regular;
         public Padding Padding;
         public Padding Margin;
         public (SizeType Type, float Value)[] Rows = Array.Empty<(SizeType, float)>();

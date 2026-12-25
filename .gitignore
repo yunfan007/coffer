@@ -22,3 +22,9 @@ artifacts/
 
 # 视频工程
 docs/video/
+
+# 保护构建生成物
+protect/Coffer.Protected/payload.bin
+protect/Coffer.Protected/KeyShards.cs
+protect/Coffer.Protected/Integrity.cs
+

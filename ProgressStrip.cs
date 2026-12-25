@@ -80,6 +80,16 @@ public sealed class ProgressStrip : Control
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.None;
 
+        if (Width <= Theme.S(8) || Height <= Theme.S(8))
+        {
+            return;
+        }
+
+        using (var background = new SolidBrush(Theme.Canvas))
+        {
+            graphics.FillRectangle(background, ClientRectangle);
+        }
+
         int trackTop = Theme.S(24);
         int trackHeight = Theme.S(7);
         int labelHeight = Theme.S(18);

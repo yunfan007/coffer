@@ -10,7 +10,7 @@ Windows 上的本地文件加密小工具。双击就能开，不装服务、不
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0B1026)
 ![dotnet](https://img.shields.io/badge/.NET-8%20Desktop-512BD4)
-![version](https://img.shields.io/badge/version-1.1.0-1A4FBA)
+![version](https://img.shields.io/badge/version-1.2.0-1A4FBA)
 ![license](https://img.shields.io/badge/license-DOCA%201.0-lightgrey)
 
 </div>
@@ -60,9 +60,23 @@ WinRAR 也能给压缩包设密码，但那是两码事：
 
 版本、发行方式、用了哪些开源组件。里面还有一个"校准时间源"按钮，好奇的话可以点一下，看看你电脑的时钟准不准。
 
+## 1.2.0 新增
+
+- **命令行 CLI**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `skill-pack` / `skill-unpack`，`--help` 查看完整用法。
+- **自包含加密包（SFX）**：`coffer sfx` 生成单个 exe，双击输入密码就能解出，对方不用装 Coffer。
+- **程序加密保护**：`protect\build-protected.ps1` 生成程序集加密 + 分段密钥 + 内存加载的保护版，提高静态分析门槛。
+- **Skill 加密**：`coffer skill-pack` 把 Skill 打成带引导 `SKILL.md`、自带解密器和密文负载的标准 zip，AI 导入后先向用户要密码再解锁真实 Skill。
+
+详细用法见 [docs/高级功能.md](docs/高级功能.md)。
+
 ## 下载
 
-到 [Releases](https://github.com/yunfan007/coffer/releases/latest) 下载 `Coffer-1.1.0-win-x64.exe`，单个文件，约 69 MB。运行时已经打进去了，不用另装 .NET，双击就能开，也不需要安装。
+到 [Releases](https://github.com/yunfan007/coffer/releases/latest) 下载：
+
+- `Coffer-1.2.0-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
+- `Coffer-1.2.0-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
+
+程序没有安装包，双击即用。
 
 程序没有代码签名，第一次打开时 Windows 可能弹 SmartScreen 的蓝色提示，点"更多信息 → 仍要运行"即可。
 
@@ -80,9 +94,11 @@ dotnet publish Coffer.csproj -c Release -r win-x64
 
 产物是一个 `Coffer.exe`，位置在 `bin\Release\net8.0-windows\win-x64\publish\`。
 
+需要程序保护版时再运行 `pwsh -NoProfile -File protect\build-protected.ps1`；修改过 `protect\SfxStub.cs` 时先按文件顶部注释用 .NET Framework 的 `csc.exe` 重新编译 `Resources\sfx-stub.exe`。
+
 界面就是一个窗体：左边一列竖直居中的页签，四页的控件都摆在 `MainForm.Designer.cs` 的 TabPage 上，位置是设计器里拖出来的坐标，按钮点击、勾选变化这些事件也在那儿挂好，`MainForm.cs` 里只剩"点下去之后做什么"。用 Visual Studio 打开 `Coffer.sln`，双击 `MainForm.cs` 就能直接在设计器里看和改。
 
-配色全部取系统色（`SystemColors`），分组框的标题压在上边框上，按钮和输入框是直角加 1px 描边——没有阴影、圆角卡片和胶囊按钮，换个系统主题它就跟着变。
+1.2.0 起采用浅灰蓝画布 + 白色卡片 + 深色侧栏（品牌区与底部版本信息矢量绘制），主色为蓝色；分组框标题压在上边框上，按钮和输入框仍是直角加 1px 描边——没有阴影、圆角卡片和胶囊按钮。配色统一收在 `Theme.cs`，自绘控件全部取这里的令牌。
 
 ## 密码忘了就是忘了
 
@@ -124,7 +140,11 @@ NTP 客户端这一侧就一个 UDP 包的事：发 48 字节出去，回来的�
 ```
 Coffer.sln
 Coffer.csproj
-Program.cs            程序入口
+Program.cs            程序入口：CLI 或图形界面
+Cli.cs                命令行子命令实现
+Features/             SFX 自包含加密包、Skill 加密包
+protect/              SFX 启动器源码、程序保护加载器与构建脚本
+Resources/            内嵌资源：SFX 启动器 exe、Skill 解密脚本
 AppHost.cs            窗体宿主、自检
 MainForm.cs           全部界面逻辑：四个页签、状态栏、批量处理
 MainForm.Designer.cs  设计器生成：四个页签和全部控件的摆放、事件挂接
@@ -142,6 +162,7 @@ docs/                 使用指南、格式规范、界面截图
 
 - [docs/使用指南.md](docs/使用指南.md)：每一步怎么点，有哪些限制，出问题怎么查
 - [docs/格式规范.md](docs/格式规范.md)：`.cfr` 的字节结构
+- [docs/高级功能.md](docs/高级功能.md)：CLI、自包含加密包、Skill 加密与程序保护构建
 - [CHANGELOG.md](CHANGELOG.md)：版本变更
 
 ## 许可

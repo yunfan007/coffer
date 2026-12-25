@@ -31,9 +31,11 @@ internal static class Theme
     {
         _scale = geometryScale > 0 ? geometryScale : 1f;
         _fontScale = fontScale > 0 ? fontScale : _scale;
-        _body?.Dispose();
+
+        // 注意：旧字体可能仍被控件或 UiScale 快照引用，绝不能在这里 Dispose，
+        // 否则尚未创建句柄的 TextBox 一建句柄就会因访问已释放的 Font 抛
+        // ArgumentException("Parameter is not valid.")。旧实例交给 GC 回收即可。
         _body = null;
-        _bodySmall?.Dispose();
         _bodySmall = null;
     }
 
@@ -43,30 +45,39 @@ internal static class Theme
 
     public static int PagePadding => S(16);
 
-    // 画布与表面
-    public static readonly Color Canvas = SystemColors.Control;
-    public static readonly Color Surface = SystemColors.Window;
-    public static readonly Color Border = SystemColors.ControlDark;
-    public static readonly Color ControlBorder = SystemColors.ControlDark;
-    public static readonly Color Track = SystemColors.ControlLight;
-    public static readonly Color Hover = SystemColors.ControlLight;
+    // 画布与表面：浅灰蓝底 + 白色卡片，侧栏用深石板色压住视觉重心
+    public static readonly Color Canvas = Color.FromArgb(0xF4, 0xF6, 0xFA);
+    public static readonly Color Surface = Color.FromArgb(0xFF, 0xFF, 0xFF);
+    public static readonly Color Border = Color.FromArgb(0xDC, 0xE3, 0xED);
+    public static readonly Color ControlBorder = Color.FromArgb(0xC5, 0xCE, 0xDC);
+    public static readonly Color Track = Color.FromArgb(0xE6, 0xEB, 0xF2);
+    public static readonly Color Hover = Color.FromArgb(0xEE, 0xF3, 0xFB);
 
     // 文字
-    public static readonly Color Ink = SystemColors.ControlText;
-    public static readonly Color Muted = SystemColors.GrayText;
+    public static readonly Color Ink = Color.FromArgb(0x1F, 0x29, 0x37);
+    public static readonly Color Muted = Color.FromArgb(0x64, 0x74, 0x8B);
 
     // 主色（默认按钮与聚焦框）
-    public static readonly Color Accent = SystemColors.Highlight;
-    public static readonly Color AccentHover = Color.FromArgb(0x00, 0x5A, 0x9E);
-    public static readonly Color AccentPressed = Color.FromArgb(0x00, 0x3C, 0x6E);
-    public static readonly Color AccentSoft = Color.FromArgb(0xCC, 0xE8, 0xFF);
-    // 语义色：只用深色字与描边，底色跟画布走
-    public static readonly Color Success = Color.FromArgb(0x0F, 0x6B, 0x2E);
-    public static readonly Color Warning = Color.FromArgb(0x8A, 0x5A, 0x00);
-    public static readonly Color Danger = Color.FromArgb(0xA8, 0x1D, 0x14);
+    public static readonly Color Accent = Color.FromArgb(0x25, 0x63, 0xEB);
+    public static readonly Color AccentHover = Color.FromArgb(0x1D, 0x4E, 0xD8);
+    public static readonly Color AccentPressed = Color.FromArgb(0x1E, 0x40, 0xAF);
+    public static readonly Color AccentSoft = Color.FromArgb(0xDB, 0xEA, 0xFE);
 
-    public static readonly Color DisabledText = SystemColors.GrayText;
+    // 语义色
+    public static readonly Color Success = Color.FromArgb(0x15, 0x80, 0x3D);
+    public static readonly Color Warning = Color.FromArgb(0xB4, 0x53, 0x09);
+    public static readonly Color Danger = Color.FromArgb(0xDC, 0x26, 0x26);
 
+    public static readonly Color DisabledText = Color.FromArgb(0x94, 0xA3, 0xB8);
+
+    // 侧栏
+    public static readonly Color Rail = Color.FromArgb(0x1E, 0x29, 0x3B);
+    public static readonly Color RailHover = Color.FromArgb(0x2A, 0x3A, 0x52);
+    public static readonly Color RailSelected = Color.FromArgb(0x33, 0x41, 0x55);
+    public static readonly Color RailText = Color.FromArgb(0xCB, 0xD5, 0xE1);
+    public static readonly Color RailTextMuted = Color.FromArgb(0x94, 0xA3, 0xB8);
+    public static readonly Color RailTextSelected = Color.FromArgb(0xFF, 0xFF, 0xFF);
+    public static readonly Color RailDivider = Color.FromArgb(0x33, 0x41, 0x55);
     public const float BodySize = 9F;
     public const float BodySmallSize = 8.25F;
 

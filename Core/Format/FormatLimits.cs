@@ -2,7 +2,7 @@ namespace Coffer.Core.Format;
 
 public static class FormatLimits
 {
-    /// <summary>流式处理块大小。</summary>
+    /// <summary>加密/解密流式缓冲区：固定 1MB，循环里按 Span&lt;byte&gt; 切片读写。</summary>
     public const int BufferSize = 1024 * 1024;
 
     /// <summary>文件头中文件名允许的最大字节数。</summary>

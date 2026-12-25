@@ -20,7 +20,8 @@ public sealed class FlatButton : Control
             ControlStyles.UserPaint |
             ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer |
-            ControlStyles.ResizeRedraw,
+            ControlStyles.ResizeRedraw |
+            ControlStyles.Selectable,
             true);
 
         Text = text;
@@ -48,6 +49,11 @@ public sealed class FlatButton : Control
     {
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.None;
+
+        if (Width <= 0 || Height <= 0)
+        {
+            return;
+        }
 
         (Color background, Color foreground, Color border) = ResolveColors();
 
@@ -116,6 +122,12 @@ public sealed class FlatButton : Control
 
     protected override void OnEnabledChanged(EventArgs e)
     {
+        if (!Enabled)
+        {
+            _hover = false;
+            _pressed = false;
+        }
+
         Cursor = Enabled ? Cursors.Hand : Cursors.Default;
         Invalidate();
         base.OnEnabledChanged(e);
@@ -156,6 +168,6 @@ public sealed class FlatButton : Control
             return (_pressed ? Theme.AccentPressed : _hover ? Theme.AccentHover : Theme.Accent, Color.White, Theme.Accent);
         }
 
-        return (_pressed ? Theme.Border : _hover ? Theme.Hover : SystemColors.Control, Theme.Ink, Theme.Border);
+        return (_pressed ? Theme.Track : _hover ? Theme.Hover : Theme.Surface, Theme.Ink, Theme.ControlBorder);
     }
 }

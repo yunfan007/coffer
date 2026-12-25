@@ -20,11 +20,12 @@ public partial class MainForm : Form
     private BatchRunner _decBatch = null!;
     private BatchRunner _arcBatch = null!;
     private Icon? _smallIcon;
+    private Icon? _railLogo;
     private UiScale? _uiScale;
 
     /// <summary>界面里显示的版本号取自程序集，免得升级后状态栏还写着旧版本。</summary>
     private static readonly string VersionText =
-        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.1.0";
+        typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.0";
 
     public MainForm()
         : this(null)
@@ -34,6 +35,7 @@ public partial class MainForm : Form
     public MainForm(AppHost? host)
     {
         InitializeComponent();
+        ApplyLook();
 
         Icon = LoadWindowIcon();
 
@@ -58,6 +60,124 @@ public partial class MainForm : Form
 
         _statusTimer.Start();
         ActiveControl = null;
+    }
+
+    /// <summary>
+    /// 设计器里写死的旧系统灰统一换成主题色：浅灰蓝画布、白色卡片、深色侧栏。
+    /// 放在构造期、UiScale 捕获控件之前，这样缩放层记下的仍是原始字号与坐标。
+    /// </summary>
+    private void ApplyLook()
+    {
+        BackColor = Theme.Canvas;
+        foreach (TabPage page in _tabMain.TabPages)
+        {
+            page.BackColor = Theme.Canvas;
+        }
+
+        foreach (Control group in new Control[] { _encGroup, _decGroup, _arcCompressGroup, _arcDecompressGroup, _abtInfoGroup })
+        {
+            group.BackColor = Theme.Surface;
+        }
+
+        _rail.BackColor = Theme.Rail;
+        _railNav.BackColor = Theme.Rail;
+        _railDivider.BackColor = Theme.RailDivider;
+        _statusBar.BackColor = Theme.Surface;
+
+        Font hintFont = new("Microsoft YaHei UI", 10.5F, FontStyle.Bold, GraphicsUnit.Point);
+        foreach (Label hint in new[] { _encHint, _decHint, _arcHint })
+        {
+            hint.Font = hintFont;
+            hint.ForeColor = Theme.Ink;
+        }
+
+        Color oldMuted = Color.FromArgb(109, 109, 109);
+        Color oldInk = Color.FromArgb(0, 0, 0);
+        foreach (Control control in AllControls(this))
+        {
+            if (control.ForeColor == oldMuted)
+            {
+                control.ForeColor = Theme.Muted;
+            }
+            else if (control.ForeColor == oldInk)
+            {
+                control.ForeColor = Theme.Ink;
+            }
+        }
+
+        _railLogo = LoadIconAt(new Size(40, 40));
+        // _railNav 铺满整条侧栏且不透明，品牌区画在它身上（导航项是它的子控件，仍显示在最上层）
+        _railNav.Paint += OnRailPaint;
+        _rail.Resize += (_, _) => _railNav.Invalidate();
+    }
+
+    private static IEnumerable<Control> AllControls(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            yield return child;
+            foreach (Control nested in AllControls(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    /// <summary>侧栏品牌区与底部版本信息，全部矢量绘制，不依赖位图资源。</summary>
+    private void OnRailPaint(object? sender, PaintEventArgs e)
+    {
+        Graphics graphics = e.Graphics;
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+
+        using (var fill = new SolidBrush(Theme.Rail))
+        {
+            graphics.FillRectangle(fill, _railNav.ClientRectangle);
+        }
+
+        int pad = Theme.S(20);
+        int logoSize = Theme.S(40);
+        if (_railLogo is not null)
+        {
+            graphics.DrawIcon(_railLogo, new Rectangle(pad, Theme.S(26), logoSize, logoSize));
+        }
+
+        using var titleFont = new Font("Microsoft YaHei UI", 15F * Theme.FontScale, FontStyle.Bold, GraphicsUnit.Point);
+        using var smallFont = new Font("Microsoft YaHei UI", 8.25F * Theme.FontScale, FontStyle.Regular, GraphicsUnit.Point);
+
+        TextRenderer.DrawText(
+            graphics,
+            "Coffer",
+            titleFont,
+            new Rectangle(pad + logoSize + Theme.S(10), Theme.S(24), _rail.Width - pad - logoSize - Theme.S(10), Theme.S(30)),
+            Theme.RailTextSelected,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            graphics,
+            "本地文件保险箱",
+            smallFont,
+            new Rectangle(pad + logoSize + Theme.S(10), Theme.S(52), _rail.Width - pad - logoSize - Theme.S(10), Theme.S(20)),
+            Theme.RailTextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        using (var divider = new Pen(Theme.RailDivider))
+        {
+            graphics.DrawLine(divider, pad, Theme.S(96), _rail.Width - pad, Theme.S(96));
+        }
+
+        TextRenderer.DrawText(
+            graphics,
+            $"v{VersionText}",
+            smallFont,
+            new Rectangle(pad, _railNav.Height - Theme.S(56), _railNav.Width - pad * 2, Theme.S(20)),
+            Theme.RailText,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            graphics,
+            "AES-256 · 本机处理",
+            smallFont,
+            new Rectangle(pad, _railNav.Height - Theme.S(36), _railNav.Width - pad * 2, Theme.S(20)),
+            Theme.RailTextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     /// <summary>把上次的设置接回来：以前只写不读，等于白存。</summary>

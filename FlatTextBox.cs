@@ -7,6 +7,7 @@ public sealed class FlatTextBox : Panel
 {
     private readonly TextBox _input;
     private bool _focused;
+    private bool _isError;
 
     public FlatTextBox()
     {
@@ -16,6 +17,10 @@ public sealed class FlatTextBox : Panel
             ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw,
             true);
+
+        // 外壳只是画描边的容器，键盘焦点应始终落在内部 TextBox 上
+        SetStyle(ControlStyles.Selectable, false);
+        TabStop = false;
 
         Height = Theme.ControlHeight;
         BackColor = Theme.Surface;
@@ -77,16 +82,43 @@ public sealed class FlatTextBox : Panel
         set => _input.UseSystemPasswordChar = value;
     }
 
-    public bool IsError { get; set; }
+    public bool IsError
+    {
+        get => _isError;
+        set
+        {
+            if (_isError == value)
+            {
+                return;
+            }
+
+            _isError = value;
+            Invalidate();
+        }
+    }
 
     public override Size GetPreferredSize(Size proposedSize) => new(proposedSize.Width, Theme.ControlHeight);
 
     public void FocusInput() => _input.Focus();
 
+    protected override void OnEnabledChanged(EventArgs e)
+    {
+        _input.Enabled = Enabled;
+        _input.BackColor = Enabled ? Theme.Surface : Theme.Canvas;
+        _input.ForeColor = Enabled ? Theme.Ink : Theme.DisabledText;
+        Invalidate();
+        base.OnEnabledChanged(e);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.None;
+
+        if (Width <= 0 || Height <= 0)
+        {
+            return;
+        }
 
         Color border = IsError ? Theme.Danger : _focused ? Theme.Accent : Theme.ControlBorder;
         using var pen = new Pen(border);

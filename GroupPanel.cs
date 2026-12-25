@@ -16,7 +16,7 @@ public sealed class GroupPanel : Panel
             ControlStyles.ResizeRedraw,
             true);
 
-        BackColor = Theme.Canvas;
+        BackColor = Theme.Surface;
         Margin = new Padding(0);
         Padding = new Padding(Theme.S(16), Theme.S(32), Theme.S(16), Theme.S(12));
         Size = new Size(1008, 200);
@@ -37,7 +37,12 @@ public sealed class GroupPanel : Panel
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.None;
 
-        using (var brush = new SolidBrush(Theme.Canvas))
+        if (Width <= 1 || Height <= 1)
+        {
+            return;
+        }
+
+        using (var brush = new SolidBrush(Theme.Surface))
         {
             graphics.FillRectangle(brush, ClientRectangle);
         }

@@ -286,23 +286,25 @@ public sealed class FileVault
         var reporter = new ProgressReporter(progress);
         reporter.Report(ProgressPhase.Processing, 0, header.PlainLength, force: true);
 
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
+        // 统一使用租来的 1MB 缓冲，并以 Span<byte> 切片读写，避免额外拷贝与逐字节 API
+        byte[] rented = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
         try
         {
+            Span<byte> buffer = rented.AsSpan(0, FormatLimits.BufferSize);
             long remaining = header.PlainLength;
             long done = 0;
             while (remaining > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                int want = (int)Math.Min(FormatLimits.BufferSize, remaining);
-                int read = crypto.Read(buffer, 0, want);
+                int want = (int)Math.Min(buffer.Length, remaining);
+                int read = crypto.Read(buffer[..want]);
                 if (read <= 0)
                 {
                     throw new CofferException(CofferError.Corrupted, "数据不完整，文件已损坏。");
                 }
 
-                writer.Stream.Write(buffer, 0, read);
+                writer.Stream.Write(buffer[..read]);
                 done += read;
                 remaining -= read;
                 reporter.Report(ProgressPhase.Processing, done, header.PlainLength);
@@ -337,7 +339,7 @@ public sealed class FileVault
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(rented);
         }
     }
 
@@ -383,15 +385,16 @@ public sealed class FileVault
         using (var tee = new HmacTeeStream(output, hmac))
         using (var crypto = new CryptoStream(tee, aes.CreateEncryptor(), CryptoStreamMode.Write, leaveOpen: true))
         {
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
+            byte[] rented = ArrayPool<byte>.Shared.Rent(FormatLimits.BufferSize);
             try
             {
+                Span<byte> buffer = rented.AsSpan(0, FormatLimits.BufferSize);
                 long done = 0;
                 int read;
-                while ((read = input.Read(buffer, 0, FormatLimits.BufferSize)) > 0)
+                while ((read = input.Read(buffer)) > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    crypto.Write(buffer, 0, read);
+                    crypto.Write(buffer[..read]);
                     done += read;
                     reporter.Report(ProgressPhase.Processing, done, length);
                 }
@@ -405,7 +408,7 @@ public sealed class FileVault
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(buffer);
+                ArrayPool<byte>.Shared.Return(rented);
             }
         }
 

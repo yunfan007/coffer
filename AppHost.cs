@@ -87,6 +87,17 @@ internal static class SelfTest
         form.Show();
         Application.DoEvents();
         Console.WriteLine($"selftest: form={form.Width}x{form.Height}, tabs={form.TabCount}, handle={form.Handle != IntPtr.Zero}");
+
+        // 逐页切换并处理消息：首次切页会创建 TextBox 句柄，能暴露字体/绘制类崩溃
+        for (int i = 0; i < form.TabCount; i++)
+        {
+            form.SelectPage(i);
+            Application.DoEvents();
+            Console.WriteLine($"selftest: page {i} ok");
+        }
+
+        form.SelectPage(0);
+        Application.DoEvents();
         form.Close();
         Application.DoEvents();
         Console.WriteLine("selftest: ok");
