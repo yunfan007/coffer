@@ -66,7 +66,16 @@ public static class ProgramProtector
             return OperationResult.Fail(CofferError.InvalidArgument, "仅支持单文件 .exe 程序（不支持 .dll 等其它类型）。");
         }
 
-        string outputFull = Path.GetFullPath(outputExe);
+        string outputFull;
+        try
+        {
+            outputFull = Path.GetFullPath(outputExe);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
+        }
+
         if (!outputFull.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             outputFull += ".exe";
@@ -88,22 +97,32 @@ public static class ProgramProtector
             return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
         }
 
-        OperationResult dirCheck = Core.IO.PathGuard.EnsureWritableDirectory(outputDir);
-        if (!dirCheck.Succeeded)
-        {
-            return dirCheck;
-        }
-
         if (File.Exists(outputFull) && !overwrite)
         {
             return OperationResult.Fail(CofferError.Conflict, "输出文件已存在，请更换文件名或加 --overwrite。");
         }
+
+        // 只有一开始就存在且明确允许覆盖时才在提交阶段替换，避免悄悄覆盖并发出现的新文件。
+        bool overwriteAtCommit = overwrite && File.Exists(outputFull);
 
         if (!IconPatcher.TryLoad(iconPath, out IconFile? icon, out string? iconError))
         {
             return OperationResult.Fail(CofferError.InvalidArgument, iconError ?? "图标文件无效。");
         }
 
+        bool createdOutputDirectory = !Directory.Exists(outputDir);
+        OperationResult dirCheck = Core.IO.PathGuard.EnsureWritableDirectory(outputDir);
+        if (!dirCheck.Succeeded)
+        {
+            if (createdOutputDirectory)
+            {
+                Core.IO.PathGuard.TryRemoveEmptyDirectory(outputDir);
+            }
+
+            return dirCheck;
+        }
+
+        bool committed = false;
         string buildPath = outputFull + ".building-" + Guid.NewGuid().ToString("N")[..8];
         byte[] key = RandomNumberGenerator.GetBytes(32);
         try
@@ -273,12 +292,9 @@ public static class ProgramProtector
 
             try
             {
-                if (File.Exists(outputFull))
-                {
-                    File.Delete(outputFull);
-                }
-
-                File.Move(buildPath, outputFull);
+                // 同卷原子替换：直接覆盖目标，避免先删旧文件后移动失败导致旧输出丢失。
+                File.Move(buildPath, outputFull, overwrite: overwriteAtCommit);
+                committed = true;
             }
             catch (Exception ex)
             {
@@ -318,6 +334,11 @@ public static class ProgramProtector
             catch
             {
                 // 忽略清理失败，避免掩盖原始错误
+            }
+
+            if (!committed && createdOutputDirectory)
+            {
+                Core.IO.PathGuard.TryRemoveEmptyDirectory(outputDir);
             }
         }
     }

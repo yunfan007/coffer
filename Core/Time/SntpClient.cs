@@ -19,35 +19,37 @@ internal static class SntpClient
 
     public static async Task<DateTime> QueryUtcAsync(string host, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        IPAddress address = await ResolveIpv4Async(host, cancellationToken).ConfigureAwait(false);
-
-        using var udp = new UdpClient(AddressFamily.InterNetwork);
-        udp.Connect(address, NtpPort);
-
-        byte[] request = new byte[PacketSize];
-        request[0] = 0b0010_0011; // 闰秒标志 0、版本 4、模式 3（客户端）
-        RandomNumberGenerator.Fill(request.AsSpan(40, 8)); // 客户端随机数，服务端原样回填
-
-        long t1 = DateTime.UtcNow.Ticks;
-        await udp.SendAsync((ReadOnlyMemory<byte>)request, cancellationToken).ConfigureAwait(false);
-
-        UdpReceiveResult reply;
-        using (var window = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        // 超时窗口要覆盖域名解析、发送和接收全流程，否则 DNS 卡住时会远超调用方预期。
+        using var window = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        window.CancelAfter(timeout);
+        try
         {
-            window.CancelAfter(timeout);
-            try
-            {
-                reply = await udp.ReceiveAsync(window.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new TimeoutException($"{host} 在 {timeout.TotalSeconds:0.#} 秒内没有应答。");
-            }
+            IPAddress address = await ResolveIpv4Async(host, window.Token).ConfigureAwait(false);
+
+            using var udp = new UdpClient(AddressFamily.InterNetwork);
+            udp.Connect(address, NtpPort);
+
+            byte[] request = new byte[PacketSize];
+            request[0] = 0b0010_0011; // 闰秒标志 0、版本 4、模式 3（客户端）
+            RandomNumberGenerator.Fill(request.AsSpan(40, 8)); // 客户端随机数，服务端原样回填
+
+            long t1 = DateTime.UtcNow.Ticks;
+            await udp.SendAsync((ReadOnlyMemory<byte>)request, window.Token).ConfigureAwait(false);
+
+            UdpReceiveResult reply = await udp.ReceiveAsync(window.Token).ConfigureAwait(false);
+            long t4 = DateTime.UtcNow.Ticks;
+
+            return ParseReply(host, reply.Buffer, request, t1, t4);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"{host} 在 {timeout.TotalSeconds:0.#} 秒内没有应答。");
+        }
+    }
 
-        long t4 = DateTime.UtcNow.Ticks;
-
-        ReadOnlySpan<byte> packet = reply.Buffer;
+    private static DateTime ParseReply(string host, byte[] buffer, byte[] request, long t1, long t4)
+    {
+        ReadOnlySpan<byte> packet = buffer;
         if (packet.Length < PacketSize)
         {
             throw new InvalidDataException($"{host} 返回的包只有 {packet.Length} 字节。");
@@ -79,9 +81,9 @@ internal static class SntpClient
 
         long t2 = ReadTimestamp(packet.Slice(32, 8));
         long t3 = ReadTimestamp(packet.Slice(40, 8));
-        if (t3 == 0)
+        if (t2 == 0 || t3 == 0)
         {
-            throw new InvalidDataException($"{host} 的发送时间戳为空。");
+            throw new InvalidDataException($"{host} 的接收或发送时间戳为空。");
         }
 
         // 偏差 = ((收到时刻 - 发出时刻) + (服务器发送 - 服务器收到)) / 2

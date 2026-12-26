@@ -307,7 +307,8 @@ internal static class IconPatcher
         IntPtr module = LoadLibraryExW(path, IntPtr.Zero, LoadLibraryAsDataFile);
         if (module == IntPtr.Zero)
         {
-            return;
+            // 不能静默当成“模板里没有旧图标”：否则旧图标组可能残留，资源管理器仍显示旧图标。
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法读取程序模板的图标资源");
         }
 
         try

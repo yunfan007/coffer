@@ -77,9 +77,15 @@ public static class PathGuard
     }
 
     /// <summary>
-    /// 计算最终输出路径：必要时截短、按策略处理同名文件。返回 null 表示策略为 Fail 且已存在。
+    /// 计算最终输出路径：必要时截短、按策略处理同名文件。返回 null 表示策略无法落位（如 Fail 且已存在、路径被文件夹占用）。
+    /// <paramref name="reserved"/> 用于批量合并时声明本次已规划占用的路径，避免多个条目抢同一个文件名。
     /// </summary>
-    public static string? ResolveOutputPath(string directory, string fileName, CollisionPolicy policy, out string? error)
+    public static string? ResolveOutputPath(
+        string directory,
+        string fileName,
+        CollisionPolicy policy,
+        out string? error,
+        ISet<string>? reserved = null)
     {
         error = null;
         string fullPath = Path.Combine(directory, fileName);
@@ -91,7 +97,9 @@ public static class PathGuard
             fullPath = Path.Combine(directory, shortened);
         }
 
-        if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+        bool existsOnDisk = File.Exists(fullPath) || Directory.Exists(fullPath);
+        bool reservedAlready = reserved is not null && reserved.Contains(fullPath);
+        if (!existsOnDisk && !reservedAlready)
         {
             return fullPath;
         }
@@ -99,10 +107,22 @@ public static class PathGuard
         switch (policy)
         {
             case CollisionPolicy.Overwrite:
+                if (Directory.Exists(fullPath))
+                {
+                    error = "目标路径已被同名文件夹占用，无法覆盖为文件。";
+                    return null;
+                }
+
+                if (reservedAlready)
+                {
+                    error = "压缩包内存在重复的输出路径。";
+                    return null;
+                }
+
                 return fullPath;
 
             case CollisionPolicy.Fail:
-                error = "目标文件已存在。";
+                error = reservedAlready && !existsOnDisk ? "压缩包内存在重复的输出路径。" : "目标文件已存在。";
                 return null;
 
             default:
@@ -112,7 +132,8 @@ public static class PathGuard
                 for (int i = 1; i < 10_000; i++)
                 {
                     string candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-                    if (!File.Exists(candidate) && !Directory.Exists(candidate))
+                    if (!File.Exists(candidate) && !Directory.Exists(candidate) &&
+                        (reserved is null || !reserved.Contains(candidate)))
                     {
                         return candidate;
                     }
@@ -144,7 +165,8 @@ public static class PathGuard
 
         foreach (string segment in normalized.Split('/'))
         {
-            if (segment == "..")
+            // 冒号在 Windows 上可能是盘符（已在上面检查）或 NTFS 备用数据流，均不应从压缩包落盘。
+            if (segment == ".." || segment.Contains(':'))
             {
                 return false;
             }
@@ -159,6 +181,15 @@ public static class PathGuard
         string root = Path.GetFullPath(rootFullPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         string candidate = Path.GetFullPath(candidateFullPath);
         return candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>判断 candidate 是否就是 root 或位于 root 内，用于拦截把输出写进输入目录。</summary>
+    public static bool IsSameOrWithin(string rootFullPath, string candidateFullPath)
+    {
+        string root = Path.GetFullPath(rootFullPath).TrimEnd(Path.DirectorySeparatorChar);
+        string candidate = Path.GetFullPath(candidateFullPath).TrimEnd(Path.DirectorySeparatorChar);
+        return candidate.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+               candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>创建目录并验证可写，返回可直接展示的失败结果。</summary>
@@ -194,6 +225,27 @@ public static class PathGuard
         catch (Exception ex) when (ex is IOException or System.Security.SecurityException)
         {
             return OperationResult.Fail(CofferError.OutputNotWritable, "无法写入该目录：" + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 失败收尾：仅当目录仍然存在且为空时删除它。用于清理本次操作新建的输出目录，
+    /// 用户原本就有的目录或已有其它内容时保持原样，清理失败不掩盖原始错误。
+    /// </summary>
+    public static void TryRemoveEmptyDirectory(string? directory)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(directory) &&
+                Directory.Exists(directory) &&
+                Directory.GetFileSystemEntries(directory).Length == 0)
+            {
+                Directory.Delete(directory, recursive: false);
+            }
+        }
+        catch (Exception)
+        {
+            // 清理失败不应掩盖真正的失败原因
         }
     }
 

@@ -29,7 +29,7 @@ namespace Coffer
 
         /// <summary>界面里显示的版本号取自程序集，免得升级后状态栏还写着旧版本。</summary>
         private static readonly string VersionText =
-            typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "1.2.2";
+            typeof(MainForm).Assembly.GetName().Version is { } version ? version.ToString(3) : "2.0.0";
 
         public MainForm()
             : this(null)
@@ -65,6 +65,7 @@ namespace Coffer
             RestoreSettings(host);
             ApplyArchiveMode();
             ApplySkillMode();
+            WireEnterSubmit();
             _abtIcon.Image = LoadAppIcon();
 
             _statusTimer.Start();
@@ -142,6 +143,9 @@ namespace Coffer
             {
                 _arcSourceFolder.SetPaths(new[] { lastSource });
             }
+
+            RestoreDirectory(host.Settings.LastArchiveOutput, _arcCompressOutput);
+            RestoreDirectory(host.Settings.LastArchiveOutput, _arcDecompressOutput);
 
             string? lastSkillSource = host.Settings.LastSkillSource;
             if (!string.IsNullOrWhiteSpace(lastSkillSource) && Directory.Exists(lastSkillSource))
@@ -458,6 +462,32 @@ namespace Coffer
             }
         }
 
+        /// <summary>密码输入框按回车直接触发当前页的主操作，免去鼠标点按钮。</summary>
+        private void WireEnterSubmit()
+        {
+            WireEnterSubmit(_encPassword.Input, () => OnEncryptClick(_encPrimary, EventArgs.Empty));
+            WireEnterSubmit(_encConfirm.Input, () => OnEncryptClick(_encPrimary, EventArgs.Empty));
+            WireEnterSubmit(_decPassword.Input, () => OnDecryptClick(_decPrimary, EventArgs.Empty));
+            WireEnterSubmit(_skillPackPassword.Input, () => OnSkillClick(_skillPrimary, EventArgs.Empty));
+            WireEnterSubmit(_skillPackConfirm.Input, () => OnSkillClick(_skillPrimary, EventArgs.Empty));
+            WireEnterSubmit(_skillUnpackPassword.Input, () => OnSkillClick(_skillPrimary, EventArgs.Empty));
+        }
+
+        private static void WireEnterSubmit(TextBox input, Action submit)
+        {
+            input.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Enter)
+                {
+                    return;
+                }
+
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                submit();
+            };
+        }
+
         private void OnEncryptBatchFinished() => ClearPasswordFields();
 
         private void ClearPasswordFields()
@@ -580,7 +610,7 @@ namespace Coffer
         {
             string candidate = Path.Combine(directory, stem + extension);
             int index = 2;
-            while (File.Exists(candidate))
+            while (File.Exists(candidate) || Directory.Exists(candidate))
             {
                 candidate = Path.Combine(directory, $"{stem} ({index++}){extension}");
             }
@@ -1272,6 +1302,7 @@ namespace Coffer
             _proInput.Enabled = enabled;
             _proOutput.Enabled = enabled;
             _proIcon.Enabled = enabled;
+            _proIconLabel.Enabled = enabled;
             _proOverwrite.Enabled = enabled;
         }
 
@@ -1301,18 +1332,31 @@ namespace Coffer
 
             try
             {
-                TrustedTime time = await _host!.Clock.GetTrustedTimeAsync(CancellationToken.None);
+                TrustedTime time = await _host!.Clock.GetTrustedTimeAsync(CancellationToken.None, forceRefresh: true);
+                if (IsDisposed)
+                {
+                    return;
+                }
+
                 _abtClockStatus.Text = time.IsSynchronized
                     ? $"时间源：{time.Source} · {time.LocalNow:yyyy-MM-dd HH:mm:ss}"
                     : "时间源不可用，已回退本机时间";
             }
             catch (Exception)
             {
+                if (IsDisposed)
+                {
+                    return;
+                }
+
                 _abtClockStatus.Text = "时间源不可用，已回退本机时间";
             }
             finally
             {
-                _abtClockButton.Enabled = true;
+                if (!IsDisposed)
+                {
+                    _abtClockButton.Enabled = true;
+                }
             }
         }
 
@@ -1353,7 +1397,10 @@ namespace Coffer
             private readonly Action<bool> _setInputs;
             private readonly Action _onFinished;
             private readonly List<JobTicket> _tickets = new();
+            private readonly Queue<JobRequest> _waiting = new();
 
+            private System.Windows.Forms.Timer? _pumpTimer;
+            private SynchronizationContext? _uiContext;
             private int _finished;
             private int _succeeded;
             private int _failed;
@@ -1400,7 +1447,7 @@ namespace Coffer
 
             public void ClearBanner() => _banner.Clear();
 
-            /// <summary>把一批文件作为独立任务入队，按顺序串行执行。</summary>
+            /// <summary>把一批文件作为独立任务提交，按顺序串行执行；超过队列容量的部分由界面线程分批补入。</summary>
             public void Start(IReadOnlyList<JobRequest> requests, string outputDirectory)
             {
                 if (requests.Count == 0)
@@ -1408,7 +1455,9 @@ namespace Coffer
                     return;
                 }
 
+                StopPumpTimer();
                 _tickets.Clear();
+                _waiting.Clear();
                 _finished = 0;
                 _succeeded = 0;
                 _failed = 0;
@@ -1416,21 +1465,65 @@ namespace Coffer
                 _firstFailure = null;
                 _total = requests.Count;
                 _outputDirectory = outputDirectory;
-
-                _banner.Clear();
-
-                SynchronizationContext ui = UiContext;
+                _uiContext = UiContext;
                 foreach (JobRequest request in requests)
                 {
-                    JobTicket ticket = _host.Jobs.Enqueue(request, ui);
+                    _waiting.Enqueue(request);
+                }
+
+                _banner.Clear();
+                SetBusy(true);
+                _setInputs(false);
+                _progress.ShowProgress(new ProgressReport(ProgressPhase.Preparing, 0, 0), $"{_verb} 0/{_total}");
+                PumpQueue();
+            }
+
+            /// <summary>把等待列表里的请求依次送入队列，队列满时留给定时重试，避免大批量文件被直接拒绝。</summary>
+            private void PumpQueue()
+            {
+                if (!Busy)
+                {
+                    return;
+                }
+
+                while (_waiting.Count > 0)
+                {
+                    JobTicket ticket = _host.Jobs.Enqueue(_waiting.Peek(), _uiContext);
+                    if (ticket.RejectedBecauseFull)
+                    {
+                        EnsurePumpTimer();
+                        return;
+                    }
+
+                    _waiting.Dequeue();
                     ticket.ProgressChanged += report => OnProgress(ticket, report);
                     ticket.Completed += OnCompleted;
                     _tickets.Add(ticket);
                 }
 
-                SetBusy(true);
-                _setInputs(false);
-                _progress.ShowProgress(new ProgressReport(ProgressPhase.Preparing, 0, 0), $"{_verb} 0/{_total}");
+                StopPumpTimer();
+            }
+
+            private void EnsurePumpTimer()
+            {
+                if (_pumpTimer is null)
+                {
+                    _pumpTimer = new System.Windows.Forms.Timer { Interval = 100 };
+                    _pumpTimer.Tick += (_, _) => PumpQueue();
+                }
+
+                if (!_pumpTimer.Enabled)
+                {
+                    _pumpTimer.Start();
+                }
+            }
+
+            private void StopPumpTimer()
+            {
+                if (_pumpTimer is not null)
+                {
+                    _pumpTimer.Stop();
+                }
             }
 
             /// <summary>任务完成后要把事件送回界面线程；环境里的上下文不是 WinForms 的就自己造一个。</summary>
@@ -1441,12 +1534,28 @@ namespace Coffer
 
             public void CancelAll()
             {
+                if (!Busy)
+                {
+                    return;
+                }
+
+                // 还没能入队的请求不必再送给队列，直接计入已取消，避免队列腾空后又被启动。
+                int dropped = _waiting.Count;
+                _waiting.Clear();
+                _cancelled += dropped;
+                _total -= dropped;
+                StopPumpTimer();
+
                 foreach (JobTicket ticket in _tickets)
                 {
                     ticket.Cancel();
                 }
 
                 _cancel.Enabled = false;
+                if (_finished >= _total)
+                {
+                    Finish();
+                }
             }
 
             private void SetBusy(bool busy)
@@ -1484,7 +1593,7 @@ namespace Coffer
                     _firstFailure ??= $"{ticket.Request.DisplayName}：{result.Message}";
                 }
 
-                if (_finished >= _total)
+                if (Busy && _finished >= _total)
                 {
                     Finish();
                 }
@@ -1492,6 +1601,10 @@ namespace Coffer
 
             private void Finish()
             {
+                StopPumpTimer();
+                _pumpTimer?.Dispose();
+                _pumpTimer = null;
+                _waiting.Clear();
 
                 SetBusy(false);
                 _setInputs(true);

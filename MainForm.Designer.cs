@@ -1241,7 +1241,7 @@ namespace Coffer
             this._abtVersion.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
             this._abtVersion.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
             this._abtVersion.Location = new System.Drawing.Point(72, 42);
-            this._abtVersion.Text = "版本 1.2.2 · 2026 年 12 月 25 日 发布 · 免费使用";
+            this._abtVersion.Text = "版本 2.0.0 · 2026 年 12 月 26 日 发布 · 免费使用";
             //
             // _abtIntroFirst
             //
@@ -1314,7 +1314,7 @@ namespace Coffer
             this._abtVersionValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
             this._abtVersionValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(41)))), ((int)(((byte)(55)))));
             this._abtVersionValue.Location = new System.Drawing.Point(100, 92);
-            this._abtVersionValue.Text = "1.2.2（2026 年 12 月 25 日 发布）";
+            this._abtVersionValue.Text = "2.0.0（2026 年 12 月 26 日 发布）";
             //
             // _abtDistributionLabel
             //
@@ -1606,7 +1606,7 @@ namespace Coffer
             this._statusRight.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.25F);
             this._statusRight.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
             this._statusRight.Margin = new System.Windows.Forms.Padding(12, 0, 0, 0);
-            this._statusRight.Text = "队列空闲 · Coffer 1.1.0";
+            this._statusRight.Text = "队列空闲 · Coffer 2.0.0";
 
             //
             // _statusTimer

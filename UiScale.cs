@@ -49,7 +49,7 @@ internal sealed class UiScale
         geometry = Math.Clamp(geometry, 1f, Math.Max(1f, dpiScale));
 
         // 字号用真实 DPI 折算：9pt 在 96 DPI 是 12px，在 192 DPI 是 24px，这里只要乘 k 就对齐
-        float fontScale = geometry * 96f / _form.DeviceDpi;
+        float fontScale = geometry * 96f / dpi;
 
         // 屏幕连 100% 的窗都放不下（小屏 + 大缩放）：不再缩字，改成页内滚动，至少每个控件都能摸到
         bool needsScroll = fit < 1f;

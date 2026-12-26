@@ -55,7 +55,7 @@ static void report_error(const wchar_t *message)
         WriteConsoleW(hOut, L"\r\n", 2, &written, NULL);
         return;
     }
-    int bytes = WideCharToMultiByte(CP_ACP, 0, message, -1, NULL, 0, NULL, NULL);
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, message, -1, NULL, 0, NULL, NULL);
     if (bytes <= 1) {
         return;
     }
@@ -63,7 +63,7 @@ static void report_error(const wchar_t *message)
     if (utf8 == NULL) {
         return;
     }
-    if (WideCharToMultiByte(CP_ACP, 0, message, -1, utf8, bytes, NULL, NULL) > 0) {
+    if (WideCharToMultiByte(CP_UTF8, 0, message, -1, utf8, bytes, NULL, NULL) > 0) {
         DWORD written = 0;
         WriteFile(hOut, utf8, (DWORD)(bytes - 1), &written, NULL);
         WriteFile(hOut, "\r\n", 2, &written, NULL);
@@ -314,6 +314,10 @@ static int trailer_looks_valid(const Trailer *t)
     if (t->nameChars == 0 || t->nameChars >= 260) {
         return 0;
     }
+    if ((t->nameChars == 1 && t->name[0] == L'.') ||
+        (t->nameChars == 2 && t->name[0] == L'.' && t->name[1] == L'.')) {
+        return 0;
+    }
     for (uint32_t i = 0; i < t->nameChars; i++) {
         wchar_t c = t->name[i];
         if (c == L'\0' || c == L'/' || c == L'\\' || c == L':') {
@@ -326,7 +330,7 @@ static int trailer_looks_valid(const Trailer *t)
     return 1;
 }
 
-static wchar_t *build_child_command_line(const wchar_t *target_path)
+static wchar_t *build_child_command_line(const wchar_t *target_path, const wchar_t *self_path)
 {
     const wchar_t *original = GetCommandLineW();
     const wchar_t *p = original;
@@ -340,8 +344,17 @@ static wchar_t *build_child_command_line(const wchar_t *target_path)
             p++;
         }
     } else {
-        while (*p != L'\0' && *p != L' ' && *p != L'\t') {
-            p++;
+        // 未加引号的命令行：自身路径含空格时，若直接按空白切分会把路径残片当成子进程参数；
+        // 优先按完整自身路径前缀跳过 argv0，匹配不上再退回按空白扫描。
+        size_t self_len = wcslen(self_path);
+        if (self_len > 0 && self_len <= (size_t)INT_MAX &&
+            CompareStringOrdinal(original, (int)self_len, self_path, (int)self_len, TRUE) == CSTR_EQUAL &&
+            (original[self_len] == L'\0' || original[self_len] == L' ' || original[self_len] == L'\t')) {
+            p = original + self_len;
+        } else {
+            while (*p != L'\0' && *p != L' ' && *p != L'\t') {
+                p++;
+            }
         }
     }
 
@@ -409,7 +422,9 @@ static int run_protected(void)
         goto cleanup;
     }
 
-    if (trailer.cipherOffset + trailer.cipherLength + TRAILER_SIZE != file_size) {
+    if (trailer.cipherOffset == 0 ||
+        trailer.cipherLength > file_size - TRAILER_SIZE ||
+        trailer.cipherOffset != file_size - TRAILER_SIZE - trailer.cipherLength) {
         report_error(L"保护信息长度不匹配：文件可能已被修改。");
         goto cleanup;
     }
@@ -436,8 +451,8 @@ static int run_protected(void)
     }
 
     DWORD temp_len = GetTempPathW(1024, temp_root);
-    if (temp_len == 0 || temp_len >= 1024) {
-        report_error(L"无法获取临时目录。");
+    if (temp_len == 0 || temp_len >= 1024 || temp_len > 1024 - 64) {
+        report_error(L"无法获取临时目录，或临时目录路径过长。");
         goto cleanup;
     }
     lstrcpyW(temp_dir, temp_root);
@@ -446,13 +461,21 @@ static int run_protected(void)
 
     WCHAR suffix[64];
     DWORD tick = (DWORD)GetTickCount64();
-    swprintf(suffix, 64, L"\\%08X%08X", tick, (unsigned)GetCurrentProcessId());
+    int suffix_len = swprintf(suffix, 64, L"\\%08X%08X", tick, (unsigned)GetCurrentProcessId());
+    if (suffix_len <= 0 || suffix_len >= 64) {
+        report_error(L"无法生成临时目录名。");
+        goto cleanup_temp;
+    }
     lstrcatW(temp_dir, suffix);
     if (!CreateDirectoryW(temp_dir, NULL)) {
         report_error(L"无法创建临时目录。");
         goto cleanup;
     }
 
+    if (wcslen(temp_dir) + 1 + (size_t)trailer.nameChars + 1 > 1024) {
+        report_error(L"临时文件路径过长，无法释放受保护程序。");
+        goto cleanup_temp;
+    }
     lstrcpyW(target_path, temp_dir);
     lstrcatW(target_path, L"\\");
     lstrcatW(target_path, trailer.name);
@@ -464,7 +487,7 @@ static int run_protected(void)
         goto cleanup;
     }
 
-    command_line = build_child_command_line(target_path);
+    command_line = build_child_command_line(target_path, self_path);
     if (command_line == NULL) {
         report_error(L"内存不足。");
         goto cleanup_temp;

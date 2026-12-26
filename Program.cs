@@ -15,11 +15,10 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-
-        using var host = new AppHost();
-
         Application.ThreadException += (_, e) => CrashReporter.Report(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReporter.Report(e.ExceptionObject as Exception);
+
+        using var host = new AppHost();
 
         if (args.Any(a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase)))
         {

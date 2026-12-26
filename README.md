@@ -10,7 +10,7 @@ Windows 上的本地文件加密小工具。双击就能开，不装服务、不
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0B1026)
 ![dotnet](https://img.shields.io/badge/.NET-8%20Desktop-512BD4)
-![version](https://img.shields.io/badge/version-1.2.2-1A4FBA)
+![version](https://img.shields.io/badge/version-2.0.0-1A4FBA)
 ![license](https://img.shields.io/badge/license-DOCA%201.0-lightgrey)
 
 </div>
@@ -74,10 +74,14 @@ Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `
 
 版本、发行方式、用了哪些开源组件。里面还有一个"校准时间源"按钮，好奇的话可以点一下，看看你电脑的时钟准不准。
 
-## 1.2.2 新增
+## 2.0.0 更新
+
+Coffer 2.0.0 是第一个大版本，汇总 1.1.0 以来的全部功能与修复：
 
 - **Coffer 提供程序加密保护**：新增“程序保护”页（快捷键 `Ctrl+5`）与命令行 `coffer protect <程序.exe> -o <输出.exe> [--overwrite]`，可给任意单文件 Windows exe 生成保护版；密钥分段混淆储存、免密码，运行时由原生加载器临时解密并在退出后清理。
-- 输出目录默认跟随待保护程序所在目录，同名保护版默认自动编号，也可勾选覆盖；图形界面与 CLI 都支持。
+- **命令行、SFX 与 Skill 加密**：同一个 exe 支持 `encrypt` / `decrypt` / `pack` / `unpack` / `sfx` / `protect` / `skill-pack` / `skill-unpack`；可在界面或命令行生成自包含加密包（.exe）、给 Skill 目录加密封装或解锁。
+- **自定义程序图标与可视化界面**：SFX 与保护版 exe 支持 `--icon <图标.ico>`；六个页签的界面移除元语言说明，`MainForm` 与自研控件可在 Visual Studio 设计器中双击可视化编辑。
+- **可靠性与安全加固**：失败自动回滚与空目录清理、并发覆盖保护、ZIP CRC-32 与规范化路径校验、事务化解压/解锁、SFX 同名自动编号、取消队列竞态修复、NTP 超时与 UTC 许可时间修复等。
 - 同时保留 `protect\build-protected.ps1`，用于给 Coffer 自身构建程序保护版。
 
 ## 1.2.1 修复
@@ -99,8 +103,10 @@ Coffer 本身提供的程序加密保护功能：选择一个单文件 Windows `
 
 到 [Releases](https://github.com/yunfan007/coffer/releases/latest) 下载：
 
-- `Coffer-1.2.2-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
-- `Coffer-1.2.2-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
+- `Coffer-2.0.0-win-x64.exe`：标准版，单文件约 69 MB，运行时已内置，无需另装 .NET；
+- `Coffer-2.0.0-protected-win-x64.exe`：程序保护版，功能相同，程序集加密并分段存密钥，启动稍慢一点。
+
+历史版本 `1.0.0`、`1.1.0` 也可在同一 Releases 页面找到。
 
 程序没有安装包，双击即用。
 

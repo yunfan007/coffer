@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Coffer.Core.Crypto;
 using Coffer.Core.IO;
 using Coffer.Core.Results;
 using Coffer.Core.Services;
@@ -23,12 +24,26 @@ public static class SkillPackager
             return OperationResult.Fail(CofferError.InvalidArgument, "密码不能为空。");
         }
 
+        if (password.Length > KeyMaterial.MaxPasswordLength)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, $"密码过长（最多 {KeyMaterial.MaxPasswordLength} 个字符）。");
+        }
+
         if (string.IsNullOrWhiteSpace(skillDirectory) || !Directory.Exists(skillDirectory))
         {
             return OperationResult.Fail(CofferError.InputNotFound, "要加密的 Skill 目录不存在。");
         }
 
-        string skillRoot = Path.GetFullPath(skillDirectory);
+        string skillRoot;
+        try
+        {
+            skillRoot = Path.GetFullPath(skillDirectory);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "要加密的 Skill 目录路径不合法。");
+        }
+
         string skillMdPath = Path.Combine(skillRoot, "SKILL.md");
         if (!File.Exists(skillMdPath))
         {
@@ -40,7 +55,16 @@ public static class SkillPackager
             return OperationResult.Fail(CofferError.InvalidArgument, "请指定输出 zip 路径。");
         }
 
-        string outputFull = Path.GetFullPath(outputZip);
+        string outputFull;
+        try
+        {
+            outputFull = Path.GetFullPath(outputZip);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
+        }
+
         if (!outputFull.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             outputFull += ".zip";
@@ -52,10 +76,14 @@ public static class SkillPackager
             return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
         }
 
-        OperationResult dirCheck = PathGuard.EnsureWritableDirectory(outputDir);
-        if (!dirCheck.Succeeded)
+        if (PathGuard.IsSameOrWithin(skillRoot, outputFull))
         {
-            return dirCheck;
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出 zip 不能放在待加密的 Skill 目录内部，请换一个输出目录。");
+        }
+
+        if (Directory.Exists(outputFull))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径是一个目录，请填写 zip 文件名。");
         }
 
         if (File.Exists(outputFull) && !overwrite)
@@ -63,18 +91,34 @@ public static class SkillPackager
             return OperationResult.Fail(CofferError.Conflict, "输出文件已存在，请更换文件名或加 --overwrite。");
         }
 
+        // 只有一开始就存在且明确允许覆盖时才在提交阶段替换，避免悄悄覆盖并发出现的新文件。
+        bool overwriteAtCommit = overwrite && File.Exists(outputFull);
+        bool createdOutputDirectory = !Directory.Exists(outputDir);
+        OperationResult dirCheck = PathGuard.EnsureWritableDirectory(outputDir);
+        if (!dirCheck.Succeeded)
+        {
+            if (createdOutputDirectory)
+            {
+                PathGuard.TryRemoveEmptyDirectory(outputDir);
+            }
+
+            return dirCheck;
+        }
+
+        bool committed = false;
         string workDir = Path.Combine(Path.GetTempPath(), "coffer-skill-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(workDir);
+        string tempOutput = string.Empty;
 
         try
         {
+            Directory.CreateDirectory(workDir);
             string skillText = File.ReadAllText(skillMdPath, Encoding.UTF8);
             string displayName = ExtractFrontMatter(skillText, "name") ?? new DirectoryInfo(skillRoot).Name;
             string description = ExtractFrontMatter(skillText, "description") ?? "加密的 Skill：" + displayName;
             string slug = ToSlug(displayName);
 
             string innerZip = Path.Combine(workDir, "skill.zip");
-            ZipFile.CreateFromDirectory(skillRoot, innerZip, CompressionLevel.Optimal, includeBaseDirectory: false);
+            CreateZipFromDirectory(skillRoot, innerZip);
 
             string cfrDir = Path.Combine(workDir, "cfr");
             Directory.CreateDirectory(cfrDir);
@@ -89,7 +133,7 @@ public static class SkillPackager
             string guidance = BuildGuidance(slug, displayName, description);
             string unlockScript = LoadResource("Coffer.skill-unlock.ps1");
 
-            string tempOutput = outputFull + ".building";
+            tempOutput = outputFull + ".building-" + Guid.NewGuid().ToString("N")[..8];
             using (var output = new FileStream(tempOutput, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             using (var zip = new ZipArchive(output, ZipArchiveMode.Create))
             {
@@ -98,7 +142,9 @@ public static class SkillPackager
                 zip.CreateEntryFromFile(enc.OutputPath, "payload.cfr", CompressionLevel.NoCompression);
             }
 
-            File.Move(tempOutput, outputFull, overwrite: true);
+            File.Move(tempOutput, outputFull, overwrite: overwriteAtCommit);
+            tempOutput = string.Empty;
+            committed = true;
             return OperationResult.Ok($"已生成加密 Skill 包 {Path.GetFileName(outputFull)}", outputFull, new FileInfo(outputFull).Length);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -107,6 +153,11 @@ public static class SkillPackager
         }
         finally
         {
+            if (tempOutput.Length > 0)
+            {
+                TryDeleteFile(tempOutput);
+            }
+
             try
             {
                 Directory.Delete(workDir, recursive: true);
@@ -114,6 +165,11 @@ public static class SkillPackager
             catch (Exception)
             {
                 // 临时目录清理失败不影响结果
+            }
+
+            if (!committed && createdOutputDirectory)
+            {
+                PathGuard.TryRemoveEmptyDirectory(outputDir);
             }
         }
     }
@@ -126,15 +182,45 @@ public static class SkillPackager
             return OperationResult.Fail(CofferError.InvalidArgument, "密码不能为空。");
         }
 
+        if (password.Length > KeyMaterial.MaxPasswordLength)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, $"密码过长（最多 {KeyMaterial.MaxPasswordLength} 个字符）。");
+        }
+
         if (string.IsNullOrWhiteSpace(packageZip) || !File.Exists(packageZip))
         {
             return OperationResult.Fail(CofferError.InputNotFound, "找不到加密 Skill 包。");
+        }
+
+        if (string.IsNullOrWhiteSpace(outDir))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "请选择输出目录。");
+        }
+
+        string target;
+        try
+        {
+            target = Path.GetFullPath(outDir);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出目录不合法。");
+        }
+
+        if (File.Exists(target))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径是一个已存在的文件，请选择文件夹。");
         }
 
         string workDir = Path.Combine(Path.GetTempPath(), "coffer-skill-open-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
         try
         {
+            if (!overwrite && Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
+            {
+                return OperationResult.Fail(CofferError.Conflict, "输出目录不是空的，请加 --overwrite 或更换目录。");
+            }
+
             string cfrPath = Path.Combine(workDir, "payload.cfr");
             using (ZipArchive zip = ZipFile.OpenRead(packageZip))
             {
@@ -154,19 +240,28 @@ public static class SkillPackager
                 return dec;
             }
 
-            string target = Path.GetFullPath(outDir);
-            Directory.CreateDirectory(target);
-            if (!overwrite && Directory.EnumerateFileSystemEntries(target).Any())
+            ValidateZipPaths(dec.OutputPath);
+
+            // 复用事务化 ZIP 解包：预检目录/同名冲突、覆盖前备份、失败或取消自动回滚，不再直接往目标目录写。
+            OperationResult extracted = new ZipService().Decompress(
+                new DecompressRequest(
+                    dec.OutputPath,
+                    target,
+                    overwrite ? CollisionPolicy.Overwrite : CollisionPolicy.Fail));
+            if (!extracted.Succeeded)
             {
-                return OperationResult.Fail(CofferError.Conflict, "输出目录不是空的，请加 --overwrite 或更换目录。");
+                return extracted;
             }
 
-            ExtractZipSafely(dec.OutputPath, target);
             return OperationResult.Ok($"已将真实 Skill 解到 {target}", target, dec.BytesProcessed);
         }
         catch (InvalidDataException ex)
         {
             return OperationResult.Fail(CofferError.Corrupted, "加密 Skill 包损坏：" + ex.Message);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return OperationResult.Fail(CofferError.OutputNotWritable, "没有权限写入输出目录。");
         }
         catch (IOException ex)
         {
@@ -181,6 +276,21 @@ public static class SkillPackager
             catch (Exception)
             {
             }
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception)
+        {
+            // 临时文件清理失败不影响结果
         }
     }
 
@@ -221,32 +331,75 @@ description: 加密 Skill「{{displayName}}」的解锁引导。当用户要求�
 """;
     }
 
-    private static void ExtractZipSafely(string zipPath, string targetDirectory)
+    private static void ValidateZipPaths(string zipPath)
     {
-        string root = Path.GetFullPath(targetDirectory);
-        string rootWithSep = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         using ZipArchive archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count == 0)
+        {
+            throw new InvalidDataException("加密 Skill 包里的 Skill 内容为空。");
+        }
+
+        // 先完整检查路径、重复条目与文件/目录结构冲突，再由事务化解包写入目标目录。
+        var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var plannedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (ZipArchiveEntry entry in archive.Entries)
         {
-            string relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-            if (string.IsNullOrEmpty(relative) || relative.EndsWith(Path.DirectorySeparatorChar))
-            {
-                continue;
-            }
-
-            string dest = Path.GetFullPath(Path.Combine(rootWithSep, relative));
-            if (!dest.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            if (!PathGuard.IsSafeArchiveEntry(entry.FullName))
             {
                 throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
             }
 
-            string? parent = Path.GetDirectoryName(dest);
-            if (!string.IsNullOrEmpty(parent))
+            string normalized = entry.FullName.Replace('\\', '/');
+            string trimmed = normalized.TrimEnd('/');
+            if (normalized.EndsWith('/'))
             {
-                Directory.CreateDirectory(parent);
+                plannedDirs.Add(trimmed);
+            }
+            else if (!seenFiles.Add(trimmed))
+            {
+                throw new InvalidDataException("压缩包包含重复的条目路径：" + entry.FullName);
             }
 
-            entry.ExtractToFile(dest, overwrite: true);
+            int slash = trimmed.LastIndexOf('/');
+            while (slash > 0)
+            {
+                trimmed = trimmed[..slash];
+                plannedDirs.Add(trimmed);
+                slash = trimmed.LastIndexOf('/');
+            }
+        }
+
+        foreach (string file in seenFiles)
+        {
+            if (plannedDirs.Contains(file))
+            {
+                throw new InvalidDataException("压缩包内文件与文件夹路径冲突：" + file);
+            }
+        }
+    }
+
+    private static void CreateZipFromDirectory(string sourceRoot, string zipPath)
+    {
+        using var output = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var archive = new ZipArchive(output, ZipArchiveMode.Create);
+        DirectoryScanner.Scan(sourceRoot, out List<string> files, out List<string> directories);
+        foreach (string file in files)
+        {
+            string relative = Path.GetRelativePath(sourceRoot, file).Replace('\\', '/');
+            ZipArchiveEntry entry = archive.CreateEntry(relative, CompressionLevel.Optimal);
+            ZipTimestamp.Set(entry, File.GetLastWriteTime(file));
+            using Stream entryStream = entry.Open();
+            using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
+            input.CopyTo(entryStream);
+        }
+
+        foreach (string directory in directories)
+        {
+            if (!Directory.EnumerateFileSystemEntries(directory).Any())
+            {
+                string relative = Path.GetRelativePath(sourceRoot, directory).Replace('\\', '/');
+                archive.CreateEntry(relative + "/");
+            }
         }
     }
 

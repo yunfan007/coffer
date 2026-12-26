@@ -39,6 +39,9 @@ public sealed class JobTicket
 
     public OperationResult? Result { get; private set; }
 
+    /// <summary>是否因队列暂时已满被拒绝（调用方可以稍后重试，而不是当作任务失败）。</summary>
+    public bool RejectedBecauseFull { get; private set; }
+
     public void Cancel()
     {
         try
@@ -51,8 +54,9 @@ public sealed class JobTicket
         }
     }
 
-    internal void Reject(string message)
+    internal void Reject(string message, bool queueFull = false)
     {
+        RejectedBecauseFull = queueFull;
         Result = OperationResult.Fail(CofferError.InternalFailure, message);
         State = JobState.Failed;
         RaiseCompleted();

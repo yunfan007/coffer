@@ -5,6 +5,7 @@ using System.Text;
 using Coffer.Core.IO;
 using Coffer.Core.Results;
 using Coffer.Core.Services;
+using Coffer.Core.Time;
 using Coffer.Features;
 
 namespace Coffer;
@@ -138,11 +139,15 @@ internal static class Cli
             return 2;
         }
 
-        Core.Time.TrustedTime now = host.Clock.GetTrustedTimeAsync().GetAwaiter().GetResult();
+        TrustedTime? trustedNow = null;
         CollisionPolicy collision = options.Overwrite ? CollisionPolicy.Overwrite : CollisionPolicy.Rename;
         int failures = 0;
         foreach (string input in options.Paths)
         {
+            // 同一批解密里只要出现过期文件就只查一次网络时间；永不过期文件不触发 NTP。
+            TrustedTime now = FileVault.NeedsTrustedTime(input)
+                ? (trustedNow ??= host.Clock.GetTrustedTimeAsync().GetAwaiter().GetResult())
+                : TrustedTime.FromLocal("无需校验许可时间");
             OperationResult result = host.Vault.Decrypt(new DecryptRequest(input, output, password, collision), now);
             failures += Report(result, input);
         }
@@ -285,6 +290,12 @@ internal static class Cli
         error = null;
         neverExpires = options.NeverExpires;
         expiresAt = DateTime.Now.AddDays(7);
+        if (options.NeverExpires && options.Expire is not null)
+        {
+            error = "--never 与 --expire 不能同时使用。";
+            return false;
+        }
+
         if (neverExpires || options.Expire is null)
         {
             return true;
@@ -541,7 +552,7 @@ internal static class Cli
     private static string GetVersion()
     {
         Version? version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version is null ? "1.2.2" : version.ToString(3);
+        return version is null ? "2.0.0" : version.ToString(3);
     }
 
     private static void Out(string message) => Console.WriteLine(message);

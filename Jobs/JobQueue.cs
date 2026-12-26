@@ -47,13 +47,25 @@ public sealed class JobQueue : IDisposable
             return ticket;
         }
 
-        if (!_queue.TryAdd(ticket))
+        // 先计入等待数再入队：工作线程一取到任务就会减一，后加会出现短暂的负数。
+        Interlocked.Increment(ref _pending);
+        try
         {
-            ticket.Reject($"任务队列已满（最多 {Capacity} 个），请等待现有任务完成。");
+            if (!_queue.TryAdd(ticket))
+            {
+                Interlocked.Decrement(ref _pending);
+                ticket.Reject($"任务队列已满（最多 {Capacity} 个），请等待现有任务完成。", queueFull: true);
+                return ticket;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Dispose 已经调用 CompleteAdding，与这里的检查存在竞态。
+            Interlocked.Decrement(ref _pending);
+            ticket.Reject("程序正在退出，无法接受新任务。");
             return ticket;
         }
 
-        Interlocked.Increment(ref _pending);
         return ticket;
     }
 
@@ -68,14 +80,20 @@ public sealed class JobQueue : IDisposable
 
         // 退出时别让工作线程把当前那个大文件写完：正在跑的、还在排队的都先取消，
         // 工作线程下一块数据就收手，临时文件也会被删掉，关窗口不用等它。
-        _running?.Cancel();
+        // 这里必须先发布 _disposed，再用完整屏障读取 _running；工作线程发布 _running 后
+        // 也会用完整屏障复查 _disposed，二者配合避免“刚出队但还没登记为运行中”的漏取消。
+        Volatile.Read(ref _running)?.Cancel();
         while (_queue.TryTake(out JobTicket? queued))
         {
             queued.Cancel();
         }
 
-        _worker.Join(TimeSpan.FromSeconds(3));
-        _queue.Dispose();
+        // 工作线程若还在收尾（例如刚好卡在磁盘写入），不能释放它正在枚举的队列，
+        // 否则 GetConsumingEnumerable 下一轮可能抛 ObjectDisposedException；留给进程退出回收即可。
+        if (_worker.Join(TimeSpan.FromSeconds(3)))
+        {
+            _queue.Dispose();
+        }
     }
 
     private void WorkerLoop()
@@ -84,7 +102,11 @@ public sealed class JobQueue : IDisposable
         {
             Interlocked.Decrement(ref _pending);
             Volatile.Write(ref _current, 1);
-            _running = ticket;
+            Interlocked.Exchange(ref _running, ticket);
+            if (Volatile.Read(ref _disposed) == 1)
+            {
+                ticket.Cancel();
+            }
 
             try
             {
@@ -96,7 +118,7 @@ public sealed class JobQueue : IDisposable
             }
             finally
             {
-                _running = null;
+                Interlocked.Exchange(ref _running, null);
                 Volatile.Write(ref _current, 0);
             }
         }

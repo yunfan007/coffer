@@ -8,20 +8,31 @@ internal static class KeyMaterial
     public const int DefaultIterations = 300_000;
     public const int MinIterations = 50_000;
     public const int MaxIterations = 2_000_000;
+    public const int MaxPasswordLength = 1024;
 
     private static readonly byte[] KeyCheckLabel = Encoding.ASCII.GetBytes("coffer/v1-check");
 
     /// <summary>PBKDF2-HMAC-SHA256 派生 64 字节：前 32 字节加密，后 32 字节做 HMAC。</summary>
     public static (byte[] EncryptionKey, byte[] MacKey) Derive(string password, byte[] salt, int iterations)
     {
-        byte[] keys = Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(password),
-            salt,
-            iterations,
-            HashAlgorithmName.SHA256,
-            64);
+        byte[] passwordBytes = Encoding.UTF8.GetBytes(password);
+        byte[] keys = Array.Empty<byte>();
+        try
+        {
+            keys = Rfc2898DeriveBytes.Pbkdf2(
+                passwordBytes,
+                salt,
+                iterations,
+                HashAlgorithmName.SHA256,
+                64);
 
-        return (keys[..32], keys[32..]);
+            return (keys[..32], keys[32..]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passwordBytes);
+            CryptographicOperations.ZeroMemory(keys);
+        }
     }
 
     /// <summary>用于在解密前快速判断密码是否正确，避免写入垃圾数据。</summary>

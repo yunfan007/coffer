@@ -40,8 +40,10 @@ public sealed record DecryptJob(DecryptRequest Request) : JobRequest
 
     internal override OperationResult Execute(JobContext context, IProgress<ProgressReport> progress, CancellationToken cancellationToken)
     {
-        // 网络时间查询最多阻塞数秒，放在工作线程上完成，绝不占用 UI 线程
-        TrustedTime now = context.Clock.GetTrustedTimeAsync(cancellationToken).GetAwaiter().GetResult();
+        // 网络时间查询最多阻塞数秒：只在文件确实需要校验许可时间时查询，永不过期文件直接本地放行。
+        TrustedTime now = FileVault.NeedsTrustedTime(Request.InputPath)
+            ? context.Clock.GetTrustedTimeAsync(cancellationToken).GetAwaiter().GetResult()
+            : TrustedTime.FromLocal("无需校验许可时间");
         return context.Vault.Decrypt(Request, now, progress, cancellationToken);
     }
 }

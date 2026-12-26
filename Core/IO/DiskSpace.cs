@@ -23,7 +23,10 @@ internal static class DiskSpace
             }
 
             long available = drive.AvailableFreeSpace;
-            if (requiredBytes > 0 && available < requiredBytes + SafetyMargin)
+            long needed = requiredBytes > long.MaxValue - SafetyMargin
+                ? long.MaxValue
+                : requiredBytes + SafetyMargin;
+            if (requiredBytes > 0 && available < needed)
             {
                 return OperationResult.Fail(
                     CofferError.InsufficientSpace,

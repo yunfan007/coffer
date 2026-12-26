@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;
+using Coffer.Core.Crypto;
+using Coffer.Core.IO;
 using Coffer.Core.Results;
 using Coffer.Core.Services;
 
@@ -38,6 +40,11 @@ public static class SfxBuilder
             return OperationResult.Fail(CofferError.InvalidArgument, "密码不能为空。");
         }
 
+        if (password.Length > KeyMaterial.MaxPasswordLength)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, $"密码过长（最多 {KeyMaterial.MaxPasswordLength} 个字符）。");
+        }
+
         if (inputs.Count == 0)
         {
             return OperationResult.Fail(CofferError.InvalidArgument, "至少需要一个要打包的文件或文件夹。");
@@ -48,10 +55,24 @@ public static class SfxBuilder
             return OperationResult.Fail(CofferError.InvalidArgument, "请指定输出 exe 路径。");
         }
 
-        string outputFull = Path.GetFullPath(outputExe);
+        string outputFull;
+        try
+        {
+            outputFull = Path.GetFullPath(outputExe);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
+        }
+
         if (!outputFull.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             outputFull += ".exe";
+        }
+
+        if (Directory.Exists(outputFull))
+        {
+            return OperationResult.Fail(CofferError.InvalidArgument, "输出路径是一个目录，请填写 exe 文件名。");
         }
 
         string? outputDir = Path.GetDirectoryName(outputFull);
@@ -60,10 +81,28 @@ public static class SfxBuilder
             return OperationResult.Fail(CofferError.InvalidArgument, "输出路径不合法。");
         }
 
-        OperationResult dirCheck = Core.IO.PathGuard.EnsureWritableDirectory(outputDir);
-        if (!dirCheck.Succeeded)
+        foreach (string raw in inputs)
         {
-            return dirCheck;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            string inputFull;
+            try
+            {
+                inputFull = Path.GetFullPath(raw);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return OperationResult.Fail(CofferError.InvalidArgument, "输入路径不合法：" + raw);
+            }
+
+            if (File.Exists(inputFull) &&
+                string.Equals(inputFull, outputFull, StringComparison.OrdinalIgnoreCase))
+            {
+                return OperationResult.Fail(CofferError.InvalidArgument, "输出文件不能与输入文件相同，请换一个输出路径。");
+            }
         }
 
         if (File.Exists(outputFull) && !overwrite)
@@ -71,6 +110,10 @@ public static class SfxBuilder
             return OperationResult.Fail(CofferError.Conflict, "输出文件已存在，请更换文件名或加 --overwrite。");
         }
 
+        // 只有一开始就存在且明确允许覆盖时才在提交阶段替换，避免悄悄覆盖并发出现的新文件。
+        bool overwriteAtCommit = overwrite && File.Exists(outputFull);
+
+        // 图标与内置启动器都先校验，确认有效后再创建输出目录。
         if (!IconPatcher.TryLoad(iconPath, out IconFile? icon, out string? iconError))
         {
             return OperationResult.Fail(CofferError.InvalidArgument, iconError ?? "图标文件无效。");
@@ -88,11 +131,26 @@ public static class SfxBuilder
                 return OperationResult.Fail(CofferError.IoFailure, "无法写入自定义图标：" + ex.Message);
             }
         }
+
+        bool createdOutputDirectory = !Directory.Exists(outputDir);
+        OperationResult dirCheck = Core.IO.PathGuard.EnsureWritableDirectory(outputDir);
+        if (!dirCheck.Succeeded)
+        {
+            if (createdOutputDirectory)
+            {
+                PathGuard.TryRemoveEmptyDirectory(outputDir);
+            }
+
+            return dirCheck;
+        }
+
+        bool committed = false;
         string workDir = Path.Combine(Path.GetTempPath(), "coffer-sfx-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(workDir);
+        string tempOutput = string.Empty;
 
         try
         {
+            Directory.CreateDirectory(workDir);
             string sourcePath;
             int flags = 0;
 
@@ -107,7 +165,7 @@ public static class SfxBuilder
                     ? new DirectoryInfo(Path.GetFullPath(inputs[0])).Name + ".zip"
                     : "Coffer打包.zip";
                 sourcePath = Path.Combine(workDir, zipName);
-                OperationResult zipResult = ZipInputs(inputs, sourcePath);
+                OperationResult zipResult = ZipInputs(inputs, sourcePath, outputFull);
                 if (!zipResult.Succeeded)
                 {
                     return zipResult;
@@ -130,7 +188,7 @@ public static class SfxBuilder
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            string tempOutput = outputFull + ".building";
+            tempOutput = outputFull + ".building-" + Guid.NewGuid().ToString("N")[..8];
             using (var output = new FileStream(tempOutput, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.SequentialScan))
             {
                 output.Write(stub, 0, stub.Length);
@@ -150,7 +208,9 @@ public static class SfxBuilder
                 output.Write(trailer, 0, trailer.Length);
             }
 
-            File.Move(tempOutput, outputFull, overwrite: true);
+            File.Move(tempOutput, outputFull, overwrite: overwriteAtCommit);
+            tempOutput = string.Empty;
+            committed = true;
             long size = new FileInfo(outputFull).Length;
             return OperationResult.Ok($"已生成自包含加密包 {Path.GetFileName(outputFull)}（{Theme.FormatSize(size)}）", outputFull, size);
         }
@@ -164,6 +224,11 @@ public static class SfxBuilder
         }
         finally
         {
+            if (tempOutput.Length > 0)
+            {
+                TryDeleteFile(tempOutput);
+            }
+
             try
             {
                 Directory.Delete(workDir, recursive: true);
@@ -171,6 +236,11 @@ public static class SfxBuilder
             catch (Exception)
             {
                 // 临时目录清理失败不影响结果
+            }
+
+            if (!committed && createdOutputDirectory)
+            {
+                PathGuard.TryRemoveEmptyDirectory(outputDir);
             }
         }
     }
@@ -201,7 +271,12 @@ public static class SfxBuilder
         payloadOffset = BitConverter.ToInt64(trailer, 16);
         payloadLength = BitConverter.ToInt64(trailer, 24);
         flags = (int)BitConverter.ToInt64(trailer, 32);
-        return payloadOffset >= 0 && payloadLength > 0 && payloadOffset + payloadLength + TrailerSize == stream.Length;
+        if (payloadOffset < 0 || payloadLength <= 0 || payloadOffset > stream.Length - TrailerSize)
+        {
+            return false;
+        }
+
+        return payloadLength == stream.Length - TrailerSize - payloadOffset;
     }
 
     private static byte[] LoadStub()
@@ -217,7 +292,7 @@ public static class SfxBuilder
         return memory.ToArray();
     }
 
-    private static OperationResult ZipInputs(IReadOnlyList<string> inputs, string zipPath)
+    private static OperationResult ZipInputs(IReadOnlyList<string> inputs, string zipPath, string excludedFullPath)
     {
         var existing = new List<string>();
         foreach (string raw in inputs)
@@ -227,7 +302,16 @@ public static class SfxBuilder
                 continue;
             }
 
-            string full = Path.GetFullPath(raw);
+            string full;
+            try
+            {
+                full = Path.GetFullPath(raw);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return OperationResult.Fail(CofferError.InvalidArgument, "输入路径不合法：" + raw);
+            }
+
             if (File.Exists(full) || Directory.Exists(full))
             {
                 existing.Add(full);
@@ -248,6 +332,11 @@ public static class SfxBuilder
 
         foreach (string path in existing)
         {
+            if (string.Equals(path, excludedFullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (File.Exists(path))
             {
                 string entryName = UniqueName(usedNames, Path.GetFileName(path));
@@ -258,8 +347,15 @@ public static class SfxBuilder
             string rootName = new DirectoryInfo(path).Name;
             string prefix = UniqueName(usedNames, rootName);
             bool any = false;
-            foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            DirectoryScanner.Scan(path, out List<string> files, out List<string> directories);
+            foreach (string file in files)
             {
+                // 输出文件可能位于待打包文件夹内部（覆盖旧包），不能把旧包或临时文件再打进去。
+                if (string.Equals(Path.GetFullPath(file), excludedFullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 string relative = Path.GetRelativePath(path, file).Replace('\\', '/');
                 string entryName = prefix + "/" + relative;
                 zip.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
@@ -271,9 +367,34 @@ public static class SfxBuilder
                 // 空文件夹也保留一个目录条目
                 zip.CreateEntry(prefix + "/");
             }
+
+            // 空子目录同样保留，避免解包后目录结构丢失。
+            foreach (string directory in directories)
+            {
+                if (!Directory.EnumerateFileSystemEntries(directory).Any())
+                {
+                    string relativeDir = Path.GetRelativePath(path, directory).Replace('\\', '/');
+                    zip.CreateEntry(prefix + "/" + relativeDir + "/");
+                }
+            }
         }
 
         return OperationResult.Ok("已压缩待打包内容。");
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception)
+        {
+            // 临时文件清理失败不影响结果
+        }
     }
 
     private static string UniqueName(HashSet<string> used, string name)

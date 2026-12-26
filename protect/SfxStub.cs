@@ -1,6 +1,7 @@
 // Coffer 自解压加密包启动器（.NET Framework 4.x / C# 5 语法）。
 // 构建：csc /target:winexe /out:..\Resources\sfx-stub.exe SfxStub.cs /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
@@ -16,6 +17,12 @@ namespace CofferSfx
     {
         public const int TrailerSize = 48;
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("COFFER-SFX-V1");
+        private static readonly HashSet<string> ReservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        };
 
         public static byte[] Pbkdf2Sha256(byte[] password, byte[] salt, int iterations, int outputBytes)
         {
@@ -68,6 +75,36 @@ namespace CofferSfx
             return diff == 0;
         }
 
+        private static bool IsSafeArchiveEntry(string entryName)
+        {
+            if (string.IsNullOrEmpty(entryName))
+            {
+                return false;
+            }
+
+            string normalized = entryName.Replace('\\', '/');
+            if (normalized.StartsWith("/", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (normalized.Length > 1 && normalized[1] == ':')
+            {
+                return false;
+            }
+
+            string[] segments = normalized.Split('/');
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == ".." || segments[i].IndexOf(':') >= 0)
+                {
+                    return false;
+                }
+            }
+
+            return !Path.IsPathRooted(entryName);
+        }
+
         public static string SanitizeName(string raw)
         {
             if (string.IsNullOrEmpty(raw))
@@ -81,9 +118,16 @@ namespace CofferSfx
                 name = name.Replace(c, '_');
             }
 
-            if (string.IsNullOrEmpty(name) || name.Trim().Length == 0)
+            name = name.Trim().TrimEnd('.', ' ');
+            if (string.IsNullOrEmpty(name) || name == "." || name == "..")
             {
                 return "恢复的文件";
+            }
+
+            string stem = Path.GetFileNameWithoutExtension(name);
+            if (ReservedNames.Contains(stem))
+            {
+                name = "_" + name;
             }
 
             return name;
@@ -107,36 +151,48 @@ namespace CofferSfx
         public static string GetPackageInfo(string exePath, out long size)
         {
             size = 0;
-            using (FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            try
             {
-                // 这里只做密码框之前的快速展示，完整解析在 Extract 里
-                long payloadOffset;
-                long payloadLength;
-                int flags;
-                if (!HasTrailer(fs, out payloadOffset, out payloadLength, out flags))
+                using (FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    return null;
-                }
+                    // 这里只做密码框之前的快速展示，完整解析在 Extract 里
+                    long payloadOffset;
+                    long payloadLength;
+                    int flags;
+                    if (!HasTrailer(fs, out payloadOffset, out payloadLength, out flags))
+                    {
+                        return null;
+                    }
 
-                fs.Position = payloadOffset;
-                byte[] fixedHeader = new byte[78];
-                ReadExact(fs, fixedHeader, 78);
-                if (fixedHeader[0] != (byte)'C' || fixedHeader[1] != (byte)'O' || fixedHeader[2] != (byte)'F' || fixedHeader[3] != (byte)'R')
-                {
-                    return null;
-                }
+                    if (payloadOffset > fs.Length - 78)
+                    {
+                        return null;
+                    }
 
-                int nameLen = BitConverter.ToUInt16(fixedHeader, 76);
-                if (nameLen <= 0 || nameLen > 4096)
-                {
-                    return null;
-                }
+                    fs.Position = payloadOffset;
+                    byte[] fixedHeader = new byte[78];
+                    ReadExact(fs, fixedHeader, 78);
+                    if (fixedHeader[0] != (byte)'C' || fixedHeader[1] != (byte)'O' || fixedHeader[2] != (byte)'F' || fixedHeader[3] != (byte)'R')
+                    {
+                        return null;
+                    }
 
-                byte[] nameBytes = new byte[nameLen];
-                ReadExact(fs, nameBytes, nameLen);
-                string name = Encoding.UTF8.GetString(nameBytes);
-                size = BitConverter.ToInt64(fixedHeader, 8);
-                return SanitizeName(name);
+                    int nameLen = BitConverter.ToUInt16(fixedHeader, 76);
+                    if (nameLen <= 0 || nameLen > 4096 || 78L + nameLen > payloadLength)
+                    {
+                        return null;
+                    }
+
+                    byte[] nameBytes = new byte[nameLen];
+                    ReadExact(fs, nameBytes, nameLen);
+                    string name = Encoding.UTF8.GetString(nameBytes);
+                    size = BitConverter.ToInt64(fixedHeader, 8);
+                    return SanitizeName(name);
+                }
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
@@ -165,7 +221,12 @@ namespace CofferSfx
             payloadOffset = BitConverter.ToInt64(trailer, 16);
             payloadLength = BitConverter.ToInt64(trailer, 24);
             flags = (int)BitConverter.ToInt64(trailer, 32);
-            return payloadOffset > 0 && payloadLength > 0 && payloadOffset + payloadLength + TrailerSize == fs.Length;
+            if (payloadOffset <= 0 || payloadLength <= 0 || payloadOffset > fs.Length - TrailerSize)
+            {
+                return false;
+            }
+
+            return payloadLength == fs.Length - TrailerSize - payloadOffset;
         }
 
         /// <summary>解出包内文件。成功返回 null，失败返回可直接展示的中文错误。</summary>
@@ -176,15 +237,25 @@ namespace CofferSfx
                 return "请输入密码。";
             }
 
+            if (password.Length > 1024)
+            {
+                return "密码过长（最多 1024 个字符）。";
+            }
+
             if (string.IsNullOrEmpty(outDir))
             {
                 return "请选择输出目录。";
             }
 
             outDir = Path.GetFullPath(outDir);
-            Directory.CreateDirectory(outDir);
+            if (File.Exists(outDir))
+            {
+                return "输出路径是一个已存在的文件，请选择文件夹。";
+            }
 
             string tempFile = null;
+            bool createdOutDir = false;
+            bool completed = false;
             try
             {
                 using (FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -211,6 +282,11 @@ namespace CofferSfx
                     }
 
                     byte headerFlags = fixedHeader[5];
+                    if ((headerFlags & 0xFE) != 0)
+                    {
+                        return "加密数据头参数异常。";
+                    }
+
                     bool neverExpires = (headerFlags & 1) != 0;
                     long plainLength = BitConverter.ToInt64(fixedHeader, 8);
                     long expiresTicks = BitConverter.ToInt64(fixedHeader, 16);
@@ -222,7 +298,12 @@ namespace CofferSfx
                     byte[] keyCheck = new byte[16];
                     Buffer.BlockCopy(fixedHeader, 60, keyCheck, 0, 16);
                     int nameLen = BitConverter.ToUInt16(fixedHeader, 76);
-                    if (iterations < 1000 || iterations > 5000000 || nameLen == 0 || nameLen > 4096)
+                    if (iterations < 50000 || iterations > 2000000 || nameLen == 0 || nameLen > 4096)
+                    {
+                        return "加密数据头参数异常。";
+                    }
+
+                    if (!neverExpires && (expiresTicks <= 0 || expiresTicks > DateTime.MaxValue.Ticks))
                     {
                         return "加密数据头参数异常。";
                     }
@@ -232,8 +313,13 @@ namespace CofferSfx
                     string fileName = SanitizeName(Encoding.UTF8.GetString(nameBytes));
 
                     long headerLength = 78 + nameLen;
+                    if (plainLength < 0 || plainLength > payloadLength)
+                    {
+                        return "文件大小与加密头记录不一致，文件可能已被修改。";
+                    }
+
                     long cipherLength = (plainLength / 16 + 1) * 16;
-                    if (plainLength < 0 || headerLength + cipherLength + 32 != payloadLength)
+                    if (headerLength + cipherLength + 32 != payloadLength)
                     {
                         return "文件大小与加密头记录不一致，文件可能已被修改。";
                     }
@@ -310,7 +396,7 @@ namespace CofferSfx
                         return "完整性校验失败：文件已被篡改或损坏。";
                     }
 
-                    if (!neverExpires && expiresTicks > 0 && DateTime.UtcNow.Ticks > expiresTicks)
+                    if (!neverExpires && DateTime.UtcNow.Ticks > expiresTicks)
                     {
                         DateTime local = new DateTime(expiresTicks, DateTimeKind.Utc).ToLocalTime();
                         return "文件已过期（许可至 " + local.ToString("yyyy-MM-dd HH:mm") + "），无法解密。";
@@ -321,6 +407,9 @@ namespace CofferSfx
                         report(15, "正在解密…");
                     }
 
+                    // 密码、完整性、许可时间都通过后才创建输出目录，密码错误或文件损坏时不留空目录。
+                    createdOutDir = !Directory.Exists(outDir);
+                    Directory.CreateDirectory(outDir);
                     tempFile = Path.Combine(outDir, ".coffer-sfx-" + Guid.NewGuid().ToString("N") + ".tmp");
                     fs.Position = payloadOffset + headerLength;
                     long cipherRemaining = cipherLength;
@@ -362,6 +451,7 @@ namespace CofferSfx
                         string finalPath = UniquePath(outDir, fileName);
                         File.Move(tempFile, finalPath);
                         tempFile = null;
+                        completed = true;
                         if (report != null)
                         {
                             report(100, "已解出：" + Path.GetFileName(finalPath));
@@ -378,6 +468,7 @@ namespace CofferSfx
                     ExtractArchive(tempFile, outDir, report);
                     TryDelete(tempFile);
                     tempFile = null;
+                    completed = true;
                     if (report != null)
                     {
                         report(100, "已解压到：" + outDir);
@@ -404,13 +495,18 @@ namespace CofferSfx
                 {
                     TryDelete(tempFile);
                 }
+
+                if (!completed && createdOutDir)
+                {
+                    TryDeleteEmptyDirectory(outDir);
+                }
             }
         }
 
         private static string UniquePath(string dir, string fileName)
         {
             string path = Path.Combine(dir, fileName);
-            if (!File.Exists(path))
+            if (!File.Exists(path) && !Directory.Exists(path))
             {
                 return path;
             }
@@ -420,7 +516,7 @@ namespace CofferSfx
             for (int i = 2; i < 10000; i++)
             {
                 string candidate = Path.Combine(dir, stem + " (" + i + ")" + ext);
-                if (!File.Exists(candidate))
+                if (!File.Exists(candidate) && !Directory.Exists(candidate))
                 {
                     return candidate;
                 }
@@ -432,43 +528,182 @@ namespace CofferSfx
         private static void ExtractArchive(string zipPath, string outDir, Action<int, string> report)
         {
             string root = Path.GetFullPath(outDir);
-            if (!root.EndsWith(Path.DirectorySeparatorChar.ToString()))
+            string rootPrefix = EnsureTrailingSeparator(root);
+            string stage = Path.Combine(root, ".coffer-sfx-stage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            try
             {
-                root += Path.DirectorySeparatorChar;
+                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                {
+                    // 第一遍完整校验所有条目路径，恶意路径在写任何文件之前就被拒绝。
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        if (!IsSafeArchiveEntry(entry.FullName))
+                        {
+                            throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
+                        }
+
+                        string checkRelative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                        if (string.IsNullOrEmpty(checkRelative))
+                        {
+                            continue;
+                        }
+
+                        string checkTarget = Path.GetFullPath(Path.Combine(root, checkRelative));
+                        if (!checkTarget.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
+                        }
+                    }
+
+                    // 第二遍先全部解到同卷临时目录，完整成功后再合并进输出目录；中途失败输出目录保持原样。
+                    int total = archive.Entries.Count;
+                    int index = 0;
+                    string stagePrefix = EnsureTrailingSeparator(stage);
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        index++;
+                        if (!IsSafeArchiveEntry(entry.FullName))
+                        {
+                            throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
+                        }
+
+                        string relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                        if (string.IsNullOrEmpty(relative))
+                        {
+                            continue;
+                        }
+
+                        string target = Path.GetFullPath(Path.Combine(stage, relative));
+                        if (!target.StartsWith(stagePrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
+                        }
+
+                        if (relative.EndsWith(Path.DirectorySeparatorChar.ToString()) || entry.Name.Length == 0)
+                        {
+                            if (File.Exists(target))
+                            {
+                                throw new InvalidDataException("压缩包内存在冲突的路径：" + entry.FullName);
+                            }
+
+                            Directory.CreateDirectory(target);
+                        }
+                        else
+                        {
+                            if (Directory.Exists(target) || File.Exists(target))
+                            {
+                                throw new InvalidDataException("压缩包内存在冲突的路径：" + entry.FullName);
+                            }
+
+                            string parent = Path.GetDirectoryName(target);
+                            if (!string.IsNullOrEmpty(parent))
+                            {
+                                if (File.Exists(parent))
+                                {
+                                    throw new InvalidDataException("压缩包内存在冲突的路径：" + entry.FullName);
+                                }
+
+                                Directory.CreateDirectory(parent);
+                            }
+
+                            using (Stream source = entry.Open())
+                            using (FileStream destination = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920))
+                            {
+                                source.CopyTo(destination);
+                                if (destination.Length != entry.Length)
+                                {
+                                    throw new InvalidDataException("压缩包内容不完整：" + entry.FullName);
+                                }
+                            }
+                        }
+
+                        if (report != null && total > 0)
+                        {
+                            report(92 + index * 7 / total, "正在展开压缩包…");
+                        }
+                    }
+                }
+
+                MergeStaged(stage, root);
+            }
+            finally
+            {
+                TryDeleteDirectory(stage);
+            }
+        }
+
+        private static void MergeStaged(string stage, string root)
+        {
+            string stagePrefix = EnsureTrailingSeparator(stage);
+            string[] directories = Directory.GetDirectories(stage, "*", SearchOption.AllDirectories);
+            Array.Sort(directories, delegate(string a, string b) { return a.Length.CompareTo(b.Length); });
+
+            // 合并前先检查所有目录目标是否被已有文件占用，避免移动一半才失败。
+            foreach (string dir in directories)
+            {
+                string relative = dir.Substring(stagePrefix.Length);
+                string dest = Path.Combine(root, relative);
+                if (File.Exists(dest))
+                {
+                    throw new InvalidDataException("目标路径已被同名文件占用：" + relative);
+                }
             }
 
-            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            string[] files = Directory.GetFiles(stage, "*", SearchOption.AllDirectories);
+            List<string> movedFiles = new List<string>();
+            List<string> createdDirs = new List<string>();
+            bool success = false;
+            try
             {
-                int total = archive.Entries.Count;
-                int index = 0;
-                foreach (ZipArchiveEntry entry in archive.Entries)
+                foreach (string dir in directories)
                 {
-                    index++;
-                    string relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                    if (string.IsNullOrEmpty(relative) || relative.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                    string relative = dir.Substring(stagePrefix.Length);
+                    string dest = Path.Combine(root, relative);
+                    if (!Directory.Exists(dest))
                     {
-                        continue;
+                        Directory.CreateDirectory(dest);
+                        createdDirs.Add(dest);
+                    }
+                }
+
+                // 输出目录已有同名文件时不覆盖，自动改名保存，避免静默丢数据。
+                foreach (string file in files)
+                {
+                    string relative = file.Substring(stagePrefix.Length);
+                    string parentDest = Path.GetDirectoryName(Path.Combine(root, relative));
+                    if (string.IsNullOrEmpty(parentDest))
+                    {
+                        parentDest = root;
                     }
 
-                    string target = Path.GetFullPath(Path.Combine(root, relative));
-                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    string dest = UniquePath(parentDest, Path.GetFileName(file));
+                    File.Move(file, dest);
+                    movedFiles.Add(dest);
+                }
+
+                success = true;
+            }
+            finally
+            {
+                if (!success)
+                {
+                    for (int i = movedFiles.Count - 1; i >= 0; i--)
                     {
-                        throw new InvalidDataException("压缩包包含不安全的路径：" + entry.FullName);
+                        TryDelete(movedFiles[i]);
                     }
 
-                    string parent = Path.GetDirectoryName(target);
-                    if (!string.IsNullOrEmpty(parent))
+                    for (int i = createdDirs.Count - 1; i >= 0; i--)
                     {
-                        Directory.CreateDirectory(parent);
-                    }
-
-                    entry.ExtractToFile(target, true);
-                    if (report != null && total > 0)
-                    {
-                        report(92 + index * 7 / total, "正在展开压缩包…");
+                        TryDeleteEmptyDirectory(createdDirs[i]);
                     }
                 }
             }
+        }
+
+        private static string EnsureTrailingSeparator(string path)
+        {
+            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private static void TryDelete(string path)
@@ -478,6 +713,34 @@ namespace CofferSfx
                 if (File.Exists(path))
                 {
                     File.Delete(path);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, true);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static void TryDeleteEmptyDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length == 0)
+                {
+                    Directory.Delete(path);
                 }
             }
             catch (Exception)
@@ -532,6 +795,7 @@ namespace CofferSfx
         private readonly Button _close;
         private readonly ProgressBar _progress;
         private readonly Label _status;
+        private bool _busy;
 
         public SfxForm(string fileName, long size)
         {
@@ -636,6 +900,14 @@ namespace CofferSfx
 
             AcceptButton = _extract;
             CancelButton = _close;
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                if (_busy && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true;
+                    _status.Text = "正在解包，请稍候…";
+                }
+            };
             Shown += delegate { _password.Focus(); };
         }
 
@@ -656,7 +928,9 @@ namespace CofferSfx
                 return;
             }
 
+            _busy = true;
             _extract.Enabled = false;
+            _close.Enabled = false;
             _browse.Enabled = false;
             _password.Enabled = false;
             _output.Enabled = false;
@@ -673,7 +947,9 @@ namespace CofferSfx
                         return;
                     }
 
+                    _busy = false;
                     _extract.Enabled = true;
+                    _close.Enabled = true;
                     _browse.Enabled = true;
                     _password.Enabled = true;
                     _output.Enabled = true;
@@ -775,7 +1051,13 @@ namespace CofferSfx
                     try
                     {
                         try { Console.OutputEncoding = Encoding.UTF8; } catch (Exception) { }
-                        Console.Error.WriteLine(error);
+                        // 直接向标准错误写 UTF-8 字节，避免被重定向时按控制台本地代码页转码导致中文乱码。
+                        byte[] message = Encoding.UTF8.GetBytes(error + "\r\n");
+                        using (Stream stderr = Console.OpenStandardError())
+                        {
+                            stderr.Write(message, 0, message.Length);
+                            stderr.Flush();
+                        }
                     }
                     catch (Exception)
                     {

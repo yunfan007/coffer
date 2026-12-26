@@ -50,6 +50,9 @@ public sealed class PathPicker : UserControl
     /// <summary>自定义图标过滤器。</summary>
     private const string IconFilter = "图标 (*.ico)|*.ico";
 
+    /// <summary>多选文件时悬停提示最多列出的路径条数，避免选很多文件时拼出超长提示文本。</summary>
+    private const int MaxTooltipPaths = 30;
+
     private readonly FlatTextBox _box = new();
     private readonly FlatButton _browse;
     private readonly ToolTip _tooltip = new() { AutoPopDelay = 12000, InitialDelay = 400 };
@@ -180,8 +183,21 @@ public sealed class PathPicker : UserControl
         }
 
         _box.Text = $"{_paths.Length} 个文件 · 共 {Theme.FormatSize(total)}";
-        _tooltip.SetToolTip(_box, string.Join(Environment.NewLine, _paths));
-        _tooltip.SetToolTip(_box.Input, string.Join(Environment.NewLine, _paths));
+        string tooltip = BuildPathsTooltip();
+        _tooltip.SetToolTip(_box, tooltip);
+        _tooltip.SetToolTip(_box.Input, tooltip);
+    }
+
+    private string BuildPathsTooltip()
+    {
+        int shown = Math.Min(_paths.Length, MaxTooltipPaths);
+        string text = string.Join(Environment.NewLine, _paths, 0, shown);
+        if (_paths.Length > shown)
+        {
+            text += Environment.NewLine + $"… 其余 {_paths.Length - shown} 个文件未列出";
+        }
+
+        return text;
     }
 
     private void Browse()
